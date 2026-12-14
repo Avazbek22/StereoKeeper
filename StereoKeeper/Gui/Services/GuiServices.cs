@@ -50,6 +50,9 @@ public sealed class GuiSettings
 {
     public bool NotifyCallMode { get; set; } = true;
     public bool NotifyMicrophone { get; set; } = true;
+
+    /// <summary>Bring back stereo by itself once the headset microphone is free (no UAC). Off by default.</summary>
+    public bool AutoStereo { get; set; }
 }
 
 public interface IGuiSettingsStore
