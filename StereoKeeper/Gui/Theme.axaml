@@ -316,50 +316,76 @@
         <Setter Property="AllowAutoHide" Value="True" />
     </Style>
 
-    <!-- A thin rounded bar without arrows or track, like modern Windows apps; wider under the pointer. -->
+    <!--
+        A thin rounded scroll bar without arrows or a visible track, like modern Windows apps. The
+        whole 14 px strip reacts: hovering widens and brightens the bar, the thumb can be grabbed
+        anywhere across the strip, it stays wide while dragged even when the pointer leaves the strip,
+        and a click above or below the thumb pages there. Wheel scrolling glides (SmoothScroll).
+    -->
+    <Style Selector="ScrollViewer">
+        <Setter Property="c:SmoothScroll.IsEnabled" Value="True" />
+    </Style>
+
     <Style Selector="ScrollBar:vertical">
-        <Setter Property="Width" Value="12" />
-        <Setter Property="MinWidth" Value="12" />
+        <Setter Property="Width" Value="14" />
+        <Setter Property="MinWidth" Value="14" />
         <Setter Property="Template">
             <ControlTemplate>
                 <Border Background="Transparent">
-                <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True"
-                       Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
-                       Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}">
-                    <Thumb Name="thumb" Background="{StaticResource SubBrush}" Opacity="0.3">
-                        <Thumb.Template>
-                            <ControlTemplate>
-                                <Border Name="bar" Width="4" Margin="0,2" HorizontalAlignment="Center"
-                                        CornerRadius="3" Background="{TemplateBinding Background}">
-                                    <Border.Transitions>
-                                        <Transitions>
-                                            <DoubleTransition Property="Width" Duration="0:0:0.12" />
-                                        </Transitions>
-                                    </Border.Transitions>
-                                </Border>
-                            </ControlTemplate>
-                        </Thumb.Template>
-                        <Thumb.Transitions>
-                            <Transitions>
-                                <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-                            </Transitions>
-                        </Thumb.Transitions>
-                    </Thumb>
-                </Track>
+                    <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True"
+                           Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                           Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}">
+                        <Track.DecreaseButton>
+                            <RepeatButton Name="PART_PageUpButton" Classes="scrollPage" Focusable="False" />
+                        </Track.DecreaseButton>
+                        <Track.IncreaseButton>
+                            <RepeatButton Name="PART_PageDownButton" Classes="scrollPage" Focusable="False" />
+                        </Track.IncreaseButton>
+                        <Thumb Name="thumb" MinHeight="36">
+                            <Thumb.Template>
+                                <ControlTemplate>
+                                    <Border Background="Transparent">
+                                        <Border Name="bar" Width="4" Margin="0,3" HorizontalAlignment="Center"
+                                                CornerRadius="4" Background="{StaticResource SubBrush}" Opacity="0.32">
+                                            <Border.Transitions>
+                                                <Transitions>
+                                                    <DoubleTransition Property="Width" Duration="0:0:0.15" Easing="CubicEaseOut" />
+                                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut" />
+                                                </Transitions>
+                                            </Border.Transitions>
+                                        </Border>
+                                    </Border>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track>
                 </Border>
             </ControlTemplate>
         </Setter>
     </Style>
 
-    <Style Selector="ScrollBar:vertical:pointerover /template/ Thumb#thumb">
-        <Setter Property="Opacity" Value="0.55" />
+    <Style Selector="RepeatButton.scrollPage">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent" />
+            </ControlTemplate>
+        </Setter>
     </Style>
 
     <Style Selector="ScrollBar:vertical:pointerover /template/ Thumb#thumb /template/ Border#bar">
-        <Setter Property="Width" Value="6" />
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Opacity" Value="0.55" />
     </Style>
 
-    <Style Selector="ScrollBar:vertical /template/ Thumb#thumb:pressed">
-        <Setter Property="Opacity" Value="0.7" />
+    <Style Selector="ScrollBar:vertical /template/ Thumb#thumb:pointerover /template/ Border#bar">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Opacity" Value="0.75" />
+    </Style>
+
+    <Style Selector="ScrollBar:vertical /template/ Thumb#thumb:pressed /template/ Border#bar">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Opacity" Value="0.9" />
     </Style>
 </Styles>
