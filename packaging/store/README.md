@@ -66,9 +66,9 @@ languages, en-us first. Latin American Spanish is `es-mx` in the Store, which ha
    - **Store listings**: *Import* `listingData-texts.csv`. Partner Center often fails on the whole
      `listing` folder and on the image paths of `listing\listingData.csv` imported alone; the
      texts file has no image rows, so it never touches images that are already uploaded. Add the
-     Store logo and the screenshots of each language from `listing\` by hand the first time, and
-     write the release notes for this version in each language (the field is left empty on
-     purpose).
+     Store logo and the screenshots of each language from `listing\` by hand the first time.
+     *What's new in this version* comes with the import: it is the `ReleaseNotes` of
+     `scripts/winget-locales.json`, so update those for every release.
    - Submit. Certification usually takes one to three business days.
 
 ## Test on this PC before uploading
