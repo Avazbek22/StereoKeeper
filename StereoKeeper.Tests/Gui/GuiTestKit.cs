@@ -139,13 +139,21 @@ internal sealed class MemorySettingsStore : IGuiSettingsStore
 
     public int Saves { get; private set; }
 
-    public GuiSettings Load() => new() { NotifyCallMode = Stored.NotifyCallMode, NotifyMicrophone = Stored.NotifyMicrophone };
+    public GuiSettings Load() => Copy(Stored);
 
     public void Save(GuiSettings settings)
     {
         Saves++;
-        Stored = new GuiSettings { NotifyCallMode = settings.NotifyCallMode, NotifyMicrophone = settings.NotifyMicrophone };
+        Stored = Copy(settings);
     }
+
+    private static GuiSettings Copy(GuiSettings settings) => new()
+    {
+        NotifyCallMode = settings.NotifyCallMode,
+        NotifyMicrophone = settings.NotifyMicrophone,
+        NotifyStereoRestored = settings.NotifyStereoRestored,
+        AutoStereo = settings.AutoStereo
+    };
 }
 
 internal sealed class FakeShell : IShell
@@ -161,6 +169,10 @@ internal sealed class FakeShell : IShell
     public void OpenUrl(string url) => OpenedUrls.Add(url);
 
     public void OpenSoundRecordingSettings() => SoundSettingsOpened++;
+
+    public int BluetoothSettingsOpened { get; private set; }
+
+    public void OpenBluetoothSettings() => BluetoothSettingsOpened++;
 
     public Task CopyTextAsync(string text)
     {
@@ -231,11 +243,58 @@ internal sealed class PanelHarness
     public FakeShell Shell { get; } = new();
     public FakeDiagnostics Diagnostics { get; } = new();
 
+    /// <summary>When set, the panel shows the automatic restore (the switch, its states, the quick button).</summary>
+    public FakeAutoStereo? Auto { get; init; }
+
     public FlyoutViewModel Create(LiveStatus? status = null)
     {
-        var viewModel = new FlyoutViewModel(Runner, Autostart, Settings, Shell, Diagnostics);
+        var viewModel = new FlyoutViewModel(Runner, Autostart, Settings, Shell, Diagnostics, Auto);
         if (status is not null)
             viewModel.ApplyStatus(status);
         return viewModel;
     }
+}
+
+internal sealed class FakeAutoStereo : IAutoStereo
+{
+    private AutoStereoSnapshot _snapshot = new(AutoStereoState.Idle, []);
+
+    public bool Enabled { get; set; }
+
+    public AutoStereoSnapshot Snapshot => Enabled ? _snapshot : AutoStereoSnapshot.Off;
+
+    public bool KnownUnsupported { get; set; }
+
+    public HandsFreeReconnectStatus NextResult { get; set; } = HandsFreeReconnectStatus.Reconnected;
+
+    public int RestoreCalls { get; private set; }
+
+    public event EventHandler? Changed;
+    public event EventHandler<HandsFreeReconnectResult>? Restored;
+    public event EventHandler<AutoStereoDecision>? Paused;
+    public event EventHandler<HandsFreeReconnectResult>? HeadphonesNeedReconnecting;
+    public event EventHandler<HandsFreeReconnectResult>? Unsupported;
+
+    public void Set(AutoStereoSnapshot snapshot)
+    {
+        _snapshot = snapshot;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void RaiseRestored() => Restored?.Invoke(this, Result(HandsFreeReconnectStatus.Reconnected));
+
+    public void RaisePaused(AutoStereoDecision decision) => Paused?.Invoke(this, decision);
+
+    public void RaiseNeedsReconnecting() => HeadphonesNeedReconnecting?.Invoke(this, Result(HandsFreeReconnectStatus.Reconnected));
+
+    public void RaiseUnsupported() => Unsupported?.Invoke(this, Result(HandsFreeReconnectStatus.NotSupported));
+
+    public Task<HandsFreeReconnectResult> RestoreNowAsync()
+    {
+        RestoreCalls++;
+        return Task.FromResult(Result(NextResult));
+    }
+
+    private static HandsFreeReconnectResult Result(HandsFreeReconnectStatus status)
+        => new(status, [], TimeSpan.FromSeconds(2), status == HandsFreeReconnectStatus.Failed ? "The driver did not answer." : null);
 }

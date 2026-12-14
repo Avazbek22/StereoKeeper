@@ -48,15 +48,15 @@ public sealed class TrayController : IShell, IDisposable
 
         var autostart = CreateAutostart(executablePath);
 
-        _viewModel = new FlyoutViewModel(runner, autostart, new FileGuiSettingsStore(), this, new EngineDiagnosticsSource(engine));
+        // The controller asks the panel whether it is busy, and the panel shows the controller.
+        FlyoutViewModel? panel = null;
         _microphoneActivity = new WindowsMicrophoneActivity();
         _autoStereo = new AutoStereoController(
             new HandsFreeReconnector(new WindowsHandsFreeLinks()),
             _microphoneActivity,
-            () => _viewModel.IsBusy)
-        {
-            Enabled = new FileGuiSettingsStore().Load().AutoStereo
-        };
+            () => panel?.IsBusy == true);
+        _viewModel = panel = new FlyoutViewModel(
+            runner, autostart, new FileGuiSettingsStore(), this, new EngineDiagnosticsSource(engine), _autoStereo);
         _monitor = new StatusMonitor(new EngineStatusSource(engine), OnStatus)
         {
             WantsFrequentChecks = () => _autoStereo.WantsFrequentChecks
@@ -89,8 +89,8 @@ public sealed class TrayController : IShell, IDisposable
         _ticker = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => _viewModel.Tick());
         _viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(FlyoutViewModel.Mode) or "")
-                _ticker.IsEnabled = _viewModel.Mode == FlyoutMode.Working;
+            if (e.PropertyName is nameof(FlyoutViewModel.Mode) or nameof(FlyoutViewModel.NeedsTicking) or "")
+                _ticker.IsEnabled = _viewModel.NeedsTicking;
         };
 
         _viewModel.StatusRefreshRequested += (_, _) => _monitor.RefreshNow();
@@ -100,8 +100,7 @@ public sealed class TrayController : IShell, IDisposable
 
     private void OnStatus(LiveStatus status)
     {
-        _viewModel.ApplyStatus(status);
-
+        // The automatic restore goes first, so the panel shows what it decided about this status.
         try
         {
             _autoStereo.OnStatus(status);
@@ -110,6 +109,8 @@ public sealed class TrayController : IShell, IDisposable
         {
             CrashLog.Write("Auto stereo: handling a status update failed", exception);
         }
+
+        _viewModel.ApplyStatus(status);
     }
 
     public void Start(bool showPanel, SingleInstance? instance)
@@ -228,6 +229,12 @@ public sealed class TrayController : IShell, IDisposable
     // ----- IShell -----
 
     public void OpenUrl(string url) => ShellCommands.OpenUrl(url);
+
+    public void OpenBluetoothSettings()
+    {
+        _window.HideAnimated();
+        ShellCommands.OpenBluetoothSettings();
+    }
 
     public void OpenSoundRecordingSettings()
     {

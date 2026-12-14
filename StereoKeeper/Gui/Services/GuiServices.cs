@@ -51,8 +51,14 @@ public sealed class GuiSettings
     public bool NotifyCallMode { get; set; } = true;
     public bool NotifyMicrophone { get; set; } = true;
 
-    /// <summary>Bring back stereo by itself once the headset microphone is free (no UAC). Off by default.</summary>
-    public bool AutoStereo { get; set; }
+    /// <summary>
+    /// Bring back stereo by itself once the headset microphone is free (no UAC). Null until the user
+    /// chooses: on for a new install, off for someone who used an earlier version (see the store).
+    /// </summary>
+    public bool? AutoStereo { get; set; }
+
+    /// <summary>Tell the user each time stereo came back automatically. Off by default: they hear it.</summary>
+    public bool NotifyStereoRestored { get; set; }
 }
 
 public interface IGuiSettingsStore
@@ -66,6 +72,7 @@ public interface IShell
 {
     void OpenUrl(string url);
     void OpenSoundRecordingSettings();
+    void OpenBluetoothSettings();
     Task CopyTextAsync(string text);
     void Quit();
 }

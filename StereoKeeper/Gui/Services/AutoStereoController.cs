@@ -5,15 +5,92 @@ using StereoKeeper.Gui.Model;
 
 namespace StereoKeeper.Gui.Services;
 
+/// <summary>What the automatic restore is doing, as the panel shows it.</summary>
+public enum AutoStereoState
+{
+    /// <summary>Turned off by the user.</summary>
+    Off,
+
+    /// <summary>On, nothing to do right now.</summary>
+    Idle,
+
+    /// <summary>An app is using the headset microphone; stereo comes back once it is done.</summary>
+    Waiting,
+
+    /// <summary>The microphone was released; the restore starts at <see cref="AutoStereoSnapshot.Until"/>.</summary>
+    Countdown,
+
+    /// <summary>A restore it started is running.</summary>
+    Restoring,
+
+    /// <summary>Paused until <see cref="AutoStereoSnapshot.Until"/>; see <see cref="AutoStereoSnapshot.PauseReason"/>.</summary>
+    Paused,
+
+    /// <summary>These headphones cannot be restored without administrator rights.</summary>
+    Unsupported,
+
+    /// <summary>The headset microphone did not come back after a restore; the user has to reconnect the headphones.</summary>
+    NeedsReconnecting
+}
+
+/// <param name="Apps">The apps that used the microphone last, when known.</param>
+/// <param name="Until">The end of the countdown or the pause (UTC).</param>
+/// <param name="Since">When the running restore started (UTC).</param>
+/// <param name="LastRestored">When stereo last came back automatically (UTC).</param>
+/// <param name="LastError">Why the last restore failed, for the report.</param>
+public sealed record AutoStereoSnapshot(
+    AutoStereoState State,
+    IReadOnlyList<string> Apps,
+    DateTime? Until = null,
+    DateTime? Since = null,
+    AutoStereoPauseReason PauseReason = AutoStereoPauseReason.None,
+    DateTime? LastRestored = null,
+    string? LastError = null)
+{
+    public static AutoStereoSnapshot Off { get; } = new(AutoStereoState.Off, []);
+}
+
+/// <summary>The automatic restore as the panel sees it. Used on the UI thread only.</summary>
+public interface IAutoStereo
+{
+    bool Enabled { get; set; }
+
+    AutoStereoSnapshot Snapshot { get; }
+
+    /// <summary>
+    /// The last restore found that these headphones cannot be restored without administrator
+    /// rights; the panel then offers the old restart right away.
+    /// </summary>
+    bool KnownUnsupported { get; }
+
+    /// <summary>The snapshot changed.</summary>
+    event EventHandler? Changed;
+
+    /// <summary>Stereo came back automatically.</summary>
+    event EventHandler<HandsFreeReconnectResult>? Restored;
+
+    /// <summary>The automatic restore paused itself (reported once per pause).</summary>
+    event EventHandler<AutoStereoDecision>? Paused;
+
+    /// <summary>The headset microphone did not come back even after the repeated requests.</summary>
+    event EventHandler<HandsFreeReconnectResult>? HeadphonesNeedReconnecting;
+
+    /// <summary>These headphones cannot be restored automatically (reported once per time it is turned on).</summary>
+    event EventHandler<HandsFreeReconnectResult>? Unsupported;
+
+    /// <summary>Brings back stereo now, without administrator rights (the "Restore stereo" button).</summary>
+    Task<HandsFreeReconnectResult> RestoreNowAsync();
+}
+
 /// <summary>
-/// Runs the auto mode: every status check goes to <see cref="AutoStereoPolicy"/>, and the Hands-Free
-/// reconnect it asks for runs on a background thread, without administrator rights.
+/// Runs the automatic restore: every status check goes to <see cref="AutoStereoPolicy"/>, and the
+/// Hands-Free reconnect it asks for runs on a background thread, without administrator rights.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Lives on the UI thread: <see cref="OnStatus"/> is called with the status updates the monitor
 /// posts there, and the results come back to the thread that started the work. Only one reconnect
-/// runs at a time.
+/// runs at a time, including the one the user starts with <see cref="RestoreNowAsync"/>.
 /// </para>
 /// <para>
 /// Recordings that start and end between two checks are reported by <see cref="IMicrophoneActivity"/>.
@@ -23,7 +100,7 @@ namespace StereoKeeper.Gui.Services;
 /// UI that the user has to reconnect the headphones.
 /// </para>
 /// </remarks>
-public sealed class AutoStereoController
+public sealed class AutoStereoController : IAutoStereo
 {
     private static readonly TimeSpan HungAfter = TimeSpan.FromMinutes(2);
 
@@ -40,6 +117,14 @@ public sealed class AutoStereoController
     private DateTime _runningSince;
     private bool _hangLogged;
     private bool _unsupportedReported;
+    private bool _knownUnsupported;
+    private bool _needsReconnecting;
+    private bool _automaticRunning;
+    private DateTime? _lastRestored;
+    private string? _lastError;
+    private string? _deviceName;
+    private LiveStatus? _lastStatus;
+    private AutoStereoSnapshot _snapshot = AutoStereoSnapshot.Off;
 
     public AutoStereoController(IHandsFreeReconnector reconnector, IMicrophoneActivity? activity, Func<bool> isBusy)
         : this(new AutoStereoPolicy(), reconnector, activity, () => DateTime.UtcNow, isBusy, message => CrashLog.Write(message))
@@ -69,19 +154,14 @@ public sealed class AutoStereoController
     /// <summary>A restore finished, successfully or not; the status should be checked again.</summary>
     public event EventHandler<HandsFreeReconnectResult>? RestoreFinished;
 
-    /// <summary>The mode paused itself; see <see cref="AutoStereoDecision.PauseReason"/>.</summary>
+    public event EventHandler? Changed;
+
+    public event EventHandler<HandsFreeReconnectResult>? Restored;
+
     public event EventHandler<AutoStereoDecision>? Paused;
 
-    /// <summary>
-    /// The headset microphone or the stereo connection did not come back even after the repeated
-    /// requests: the user has to turn the headphones off and on (or reconnect them in Settings).
-    /// </summary>
     public event EventHandler<HandsFreeReconnectResult>? HeadphonesNeedReconnecting;
 
-    /// <summary>
-    /// A headset microphone was used, but the mode can do nothing for it: a mono-only headset, or a
-    /// driver without the Bluetooth audio requests. Raised once per time the mode is turned on.
-    /// </summary>
     public event EventHandler<HandsFreeReconnectResult>? Unsupported;
 
     public bool Enabled
@@ -100,8 +180,13 @@ public sealed class AutoStereoController
                 _activity?.Watch([]);
 
             _log(value ? "Auto stereo: on" : "Auto stereo: off");
+            UpdateSnapshot();
         }
     }
+
+    public AutoStereoSnapshot Snapshot => _snapshot;
+
+    public bool KnownUnsupported => _knownUnsupported;
 
     /// <summary>
     /// True between a microphone use and the restore: the monitor then checks as often as with
@@ -119,12 +204,53 @@ public sealed class AutoStereoController
         ArgumentNullException.ThrowIfNull(status);
 
         var now = _utcNow();
+        _lastStatus = status;
+        ForgetHeadsetFacts(status);
         LogIfHung(now);
         ReconnectMissingIfDue(now);
 
-        if (!_enabled)
-            return;
+        if (_enabled)
+            Observe(now, status);
 
+        UpdateSnapshot();
+    }
+
+    public async Task<HandsFreeReconnectResult> RestoreNowAsync()
+    {
+        // One reconnect at a time: a running one (automatic or a retry) finishes first.
+        while (CurrentRestore is { IsCompleted: false } running)
+            await running;
+
+        var now = _utcNow();
+        var restore = RunAsync(_reconnector.Reconnect, "the restore failed");
+        StartedRunning(now);
+        CurrentRestore = restore;
+        UpdateSnapshot();
+
+        var result = await restore;
+        AfterReconnect();
+        _log(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Restore stereo: {result.Status} in {result.Duration.TotalSeconds:0.0} s ({string.Join(", ", result.Microphones)}){(result.Error is null ? "" : ": " + result.Error)}"));
+
+        if (result.Status == HandsFreeReconnectStatus.NotSupported)
+            _knownUnsupported = true;
+
+        if (result.Status == HandsFreeReconnectStatus.Reconnected)
+        {
+            // The user fixed it by hand: a pause or a back-off has no reason to stay.
+            _policy.Reset();
+            _lastError = null;
+        }
+
+        ScheduleMissingRetries();
+        UpdateSnapshot();
+        RestoreFinished?.Invoke(this, result);
+        return result;
+    }
+
+    private void Observe(DateTime now, LiveStatus status)
+    {
         _activity?.Watch(HeadsetMicrophones(status));
 
         // Activity during a reconnect is the reconnect itself.
@@ -151,9 +277,20 @@ public sealed class AutoStereoController
     {
         _policy.RestoreStarted(now);
         _wantsFrequentChecks = false;
+        _automaticRunning = true;
         StartedRunning(now);
+        UpdateSnapshot();
 
-        var result = await RunAsync(_reconnector.Reconnect, "the restore failed");
+        HandsFreeReconnectResult result;
+        try
+        {
+            result = await RunAsync(_reconnector.Reconnect, "the restore failed");
+        }
+        finally
+        {
+            _automaticRunning = false;
+        }
+
         AfterReconnect();
 
         // NoHandsFree: the headset went away meanwhile, or there is nothing this mode can do for it.
@@ -161,6 +298,7 @@ public sealed class AutoStereoController
         var canRetry = result.Status != HandsFreeReconnectStatus.NotSupported;
         _policy.RestoreFinished(_utcNow(), succeeded, canRetry);
         _wantsFrequentChecks = _enabled && _policy.WantsFrequentChecks;
+        _lastError = succeeded ? null : result.Error ?? result.Status.ToString();
 
         _log(string.Create(
             CultureInfo.InvariantCulture,
@@ -168,20 +306,36 @@ public sealed class AutoStereoController
 
         var unsupported = result.Status == HandsFreeReconnectStatus.NotSupported ||
                           (result.Status == HandsFreeReconnectStatus.NoHandsFree && headsetMicrophonePresent);
+        if (unsupported)
+            _knownUnsupported = true;
+
         if (unsupported && !_unsupportedReported)
         {
             _unsupportedReported = true;
             _log("Auto stereo: these headphones cannot be restored automatically (mono only, or the driver lacks the Bluetooth audio requests)");
+            UpdateSnapshot();
             Unsupported?.Invoke(this, result);
         }
 
+        if (result.Status == HandsFreeReconnectStatus.Reconnected)
+        {
+            _lastRestored = _utcNow();
+            UpdateSnapshot();
+            Restored?.Invoke(this, result);
+        }
+
+        ScheduleMissingRetries();
+        UpdateSnapshot();
+        RestoreFinished?.Invoke(this, result);
+    }
+
+    private void ScheduleMissingRetries()
+    {
         if (_reconnector.HasMissingMicrophones && _missingRetryAt is null)
         {
             _missingRetries = 0;
             _missingRetryAt = _utcNow() + MissingRetryDelays[0];
         }
-
-        RestoreFinished?.Invoke(this, result);
     }
 
     private void ReconnectMissingIfDue(DateTime now)
@@ -206,6 +360,7 @@ public sealed class AutoStereoController
         if (!_reconnector.HasMissingMicrophones)
         {
             _missingRetries = 0;
+            UpdateSnapshot();
             RestoreFinished?.Invoke(this, result);
             return;
         }
@@ -218,9 +373,82 @@ public sealed class AutoStereoController
 
         _missingRetries = 0;
         _reconnector.ForgetMissingMicrophones();
+        _needsReconnecting = true;
+        _lastError = result.Error;
         _log("Auto stereo: the headphones did not come back; they need to be reconnected");
+        UpdateSnapshot();
         HeadphonesNeedReconnecting?.Invoke(this, result);
     }
+
+    /// <summary>What was learned about the headset stops being true once it changes or comes back.</summary>
+    private void ForgetHeadsetFacts(LiveStatus status)
+    {
+        if (!string.Equals(status.DeviceName, _deviceName, StringComparison.Ordinal))
+        {
+            _deviceName = status.DeviceName;
+            _knownUnsupported = false;
+            _unsupportedReported = false;
+            _needsReconnecting = false;
+        }
+
+        // The microphone is back (the user reconnected the headphones).
+        if (_needsReconnecting && HeadsetMicrophones(status).Count > 0)
+            _needsReconnecting = false;
+    }
+
+    private void UpdateSnapshot()
+    {
+        var snapshot = BuildSnapshot();
+        if (snapshot.Equals(_snapshot) || SameContent(snapshot, _snapshot))
+            return;
+
+        _snapshot = snapshot;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private AutoStereoSnapshot BuildSnapshot()
+    {
+        if (!_enabled)
+            return AutoStereoSnapshot.Off;
+
+        var now = _utcNow();
+        IReadOnlyList<string> apps = _lastStatus?.Microphone?.BluetoothApps.Select(app => app.Name).ToList() ?? [];
+        if (apps.Count == 0)
+            apps = _policy.LastApps;
+
+        if (_needsReconnecting)
+            return new AutoStereoSnapshot(AutoStereoState.NeedsReconnecting, apps, LastRestored: _lastRestored, LastError: _lastError);
+
+        if (_automaticRunning)
+            return new AutoStereoSnapshot(AutoStereoState.Restoring, apps, Since: _runningSince, LastRestored: _lastRestored);
+
+        if (_policy.IsPaused(now))
+        {
+            return new AutoStereoSnapshot(
+                AutoStereoState.Paused, apps, _policy.PausedUntil, PauseReason: _policy.PauseReason,
+                LastRestored: _lastRestored, LastError: _lastError);
+        }
+
+        if (_unsupportedReported)
+            return new AutoStereoSnapshot(AutoStereoState.Unsupported, apps, LastRestored: _lastRestored);
+
+        if (_lastStatus?.Microphone?.Verdict == MicrophoneVerdict.InUse)
+            return new AutoStereoSnapshot(AutoStereoState.Waiting, apps, LastRestored: _lastRestored);
+
+        if (_policy.RestoreDueAt is { } due)
+            return new AutoStereoSnapshot(AutoStereoState.Countdown, apps, due, LastRestored: _lastRestored);
+
+        return new AutoStereoSnapshot(AutoStereoState.Idle, apps, LastRestored: _lastRestored);
+    }
+
+    private static bool SameContent(AutoStereoSnapshot first, AutoStereoSnapshot second)
+        => first.State == second.State &&
+           first.Until == second.Until &&
+           first.Since == second.Since &&
+           first.PauseReason == second.PauseReason &&
+           first.LastRestored == second.LastRestored &&
+           first.LastError == second.LastError &&
+           first.Apps.SequenceEqual(second.Apps, StringComparer.Ordinal);
 
     private void StartedRunning(DateTime now)
     {

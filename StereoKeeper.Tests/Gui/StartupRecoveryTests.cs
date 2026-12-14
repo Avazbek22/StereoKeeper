@@ -24,7 +24,7 @@ public sealed class StartupRecoveryTests
 
         var shown = Assert.Single(dialog.Shown);
         Assert.Equal(StartupDialogIcon.Error, shown.Icon);
-        Assert.Equal("StereoKeeper could not start", shown.Title);
+        Assert.Equal("StereoKeeper couldn’t start", shown.Title);
         Assert.Contains("No graphics device.", shown.Body, StringComparison.Ordinal);
         Assert.Contains(LogPath, shown.Body, StringComparison.Ordinal);
         Assert.Empty(dialog.Questions);
@@ -42,14 +42,14 @@ public sealed class StartupRecoveryTests
         var question = Assert.Single(dialog.Questions);
         Assert.Contains("No graphics device.", question.Body, StringComparison.Ordinal);
         Assert.EndsWith(
-            "“Always stereo” is on, so the headphone microphone is off. Put everything back as it was? Windows will ask for permission.",
+            "“Always stereo” is on, so your headphone mic is disabled. Undo all changes? Windows will ask for permission.",
             question.Body,
             StringComparison.Ordinal);
         Assert.Equal([OperationKind.Restore], runner.Calls);
         var shown = Assert.Single(dialog.Shown);
         Assert.Equal(StartupDialogIcon.Information, shown.Icon);
         Assert.Equal(
-            "Done: Windows is set up exactly as without the app. The headphone microphone works again.",
+            "Done. Windows is set up exactly as it would be without StereoKeeper, and your headphone mic works again.",
             shown.Body);
     }
 
@@ -76,7 +76,7 @@ public sealed class StartupRecoveryTests
 
         var shown = Assert.Single(dialog.Shown);
         Assert.Equal(StartupDialogIcon.Warning, shown.Icon);
-        Assert.Equal("Cancelled: “No” was chosen in the Windows prompt. Nothing changed.", shown.Body);
+        Assert.Equal("Canceled: you chose No in the Windows prompt. Nothing was changed.", shown.Body);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class StartupRecoveryTests
 
         var shown = Assert.Single(dialog.Shown);
         Assert.Equal(StartupDialogIcon.Error, shown.Icon);
-        Assert.Equal("Could not put things back", shown.Title);
+        Assert.Equal("Couldn’t undo changes", shown.Title);
         Assert.Contains("BTAGService did not start.", shown.Body, StringComparison.Ordinal);
     }
 

@@ -113,7 +113,8 @@ internal static class Program
     private static async Task<Panel> StereoBack(Demo demo)
     {
         var panel = demo.Create(Demo.CallMode());
-        await panel.ViewModel.RunAsync(OperationKind.Soft);
+        panel.ViewModel.SoftResetCommand.Execute(null);
+        await Task.Yield();
         panel.ViewModel.ApplyStatus(Demo.Stereo());
         return panel;
     }
@@ -300,9 +301,12 @@ internal sealed class Demo
 
     public DemoRunner Runner { get; } = new();
 
+    /// <summary>Off, as after an update: the screenshots show the button the way they always have.</summary>
+    public DemoAutoStereo Auto { get; } = new();
+
     public Panel Create(LiveStatus status)
     {
-        var viewModel = new FlyoutViewModel(Runner, new DemoAutostart(), new DemoSettings(), new DemoShell());
+        var viewModel = new FlyoutViewModel(Runner, new DemoAutostart(), new DemoSettings(), new DemoShell(), autoStereo: Auto);
         viewModel.ApplyStatus(status);
         return new Panel(viewModel);
     }
@@ -369,11 +373,30 @@ internal sealed class DemoAutostart : IAutostart
 
 internal sealed class DemoSettings : IGuiSettingsStore
 {
-    public GuiSettings Load() => new();
+    public GuiSettings Load() => new() { AutoStereo = false };
 
     public void Save(GuiSettings settings)
     {
     }
+}
+
+/// <summary>Restores at once, like a real reconnect without the two seconds.</summary>
+internal sealed class DemoAutoStereo : IAutoStereo
+{
+    public bool Enabled { get; set; }
+
+    public AutoStereoSnapshot Snapshot { get; set; } = AutoStereoSnapshot.Off;
+
+    public bool KnownUnsupported => false;
+
+    public event EventHandler? Changed { add { } remove { } }
+    public event EventHandler<HandsFreeReconnectResult>? Restored { add { } remove { } }
+    public event EventHandler<AutoStereoDecision>? Paused { add { } remove { } }
+    public event EventHandler<HandsFreeReconnectResult>? HeadphonesNeedReconnecting { add { } remove { } }
+    public event EventHandler<HandsFreeReconnectResult>? Unsupported { add { } remove { } }
+
+    public Task<HandsFreeReconnectResult> RestoreNowAsync()
+        => Task.FromResult(new HandsFreeReconnectResult(HandsFreeReconnectStatus.Reconnected, [], TimeSpan.FromSeconds(2)));
 }
 
 internal sealed class DemoShell : IShell
@@ -383,6 +406,10 @@ internal sealed class DemoShell : IShell
     }
 
     public void OpenSoundRecordingSettings()
+    {
+    }
+
+    public void OpenBluetoothSettings()
     {
     }
 

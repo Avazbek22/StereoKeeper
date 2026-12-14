@@ -86,6 +86,28 @@ public sealed class AutoStereoPolicy
 
     public AutoStereoPauseReason PauseReason => _pauseReason;
 
+    /// <summary>The apps that used the microphone last, when known.</summary>
+    public IReadOnlyList<string> LastApps => _lastApps;
+
+    /// <summary>When the current pause ends, if the mode is paused.</summary>
+    public DateTime? PausedUntil => _pausedUntil;
+
+    /// <summary>
+    /// When the restore that is being waited for will start: the microphone was released and
+    /// nobody took it since. Null while it is in use, before any use, and during a restore.
+    /// </summary>
+    public DateTime? RestoreDueAt
+    {
+        get
+        {
+            if (_restoring || !_microphoneWasUsed || _releasedAt is not { } releasedAt)
+                return null;
+
+            var due = releasedAt + Grace;
+            return _notBefore is { } notBefore && notBefore > due ? notBefore : due;
+        }
+    }
+
     /// <summary>
     /// True from the moment an app is seen using the microphone until the restore starts (and
     /// while a failed restore waits for its retry): the caller should check more often than usual,
