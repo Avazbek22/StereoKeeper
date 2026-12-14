@@ -46,9 +46,9 @@
 
 ---
 
-> **Call of Duty, Warzone, Discord, or another game opened your Bluetooth microphone—and now the whole game sounds muffled, compressed, or mono?**
+> **Call of Duty, Warzone, Discord, or another game opened your Bluetooth microphone—and now the whole game sounds bad, compressed, or mono?**
 
-StereoKeeper (formerly BluetoothHandsFreeToggle) is a free, open-source Windows tray app that fixes Bluetooth headphones stuck in mono, muffled "phone call" sound on Windows 10 and Windows 11. Windows switches headphones from high-quality A2DP stereo to the Hands-Free Profile (HFP) as soon as Call of Duty voice chat, Discord, a browser, or recording software opens the headset microphone—and sometimes fails to switch back. The app shows when your headphones drop into call mode, names the app that took the microphone, and brings stereo back with one click. **Always stereo** keeps it that way if you use another microphone, and turning it off puts Windows back exactly as it was.
+StereoKeeper (formerly BluetoothHandsFreeToggle) is a free, open-source Windows tray app that fixes Bluetooth headphones stuck in mono, low-quality "phone call" sound on Windows 10 and Windows 11. Windows switches headphones from high-quality A2DP stereo to the Hands-Free Profile (HFP) as soon as Call of Duty voice chat, Discord, a browser, or recording software opens the headset microphone—and often fails to switch back. The app shows when your headphones drop into call mode, names the app that took the microphone, and brings stereo back **by itself** a few seconds after that app is done with the mic: no button, no admin rights, and the headset microphone keeps working. **Restore stereo** does the same with one click, and **Always stereo** blocks call mode for good if you use another microphone; turning it off puts Windows back exactly as it was.
 
 ---
 
@@ -59,7 +59,7 @@ StereoKeeper (formerly BluetoothHandsFreeToggle) is a free, open-source Windows 
   <img src=".github/assets/app-panel.png" width="900" alt="StereoKeeper tray panel on Windows 11: Bluetooth headphones in call mode because Discord uses the microphone, stereo restored with one click, Always stereo turned on">
 </p>
 
-Click the tray icon: the panel shows whether your headphones play in stereo or are stuck in call mode, which apps hold the headset microphone, and one button to bring stereo back.
+Click the tray icon: the panel shows whether your headphones play in stereo or are stuck in call mode, which apps hold the headset microphone, and what automatic restore is waiting for. Stereo comes back by itself once the microphone is free, or right away with one button.
 
 <p align="center">
   <img src=".github/assets/app-screens.png" width="900" alt="StereoKeeper bringing stereo back with live steps, settings with start with Windows, notifications and copy info for the developer, and the built-in help">
@@ -97,18 +97,19 @@ Every action shows what Windows is doing right now, settings are one click away,
 
 | 🎮 Game-friendly | 🛡️ Recoverable | ⚡ Fast |
 |:---|:---|:---|
-| Fix audio left in call mode after games, voice chat, or capture software. | Always stereo saves the original Windows service state before changing anything and puts it back exactly. | Download one self-contained `.exe` of about 21 MB; no installer, no background service, and no separate .NET runtime. |
+| Stereo comes back by itself after games, voice chat, calls, or capture software. | Always stereo saves the original Windows service state before changing anything and puts it back exactly. | Download one self-contained `.exe` of about 21 MB; no installer, no background service, and no separate .NET runtime. |
 
 Additional highlights:
 
+- **Restore stereo automatically** brings stereo back a few seconds after an app stops using the headset microphone, with no admin rights and no Windows prompt. It pauses itself if an app keeps grabbing the microphone right after every restore.
 - Lives in the tray: the dot on the icon shows stereo, call mode, or Always stereo at a glance.
-- **Bring back stereo** keeps the headset microphone working.
+- **Restore stereo** reconnects the headphones out of call mode in a second or two, without admin rights, and keeps the headset microphone working.
 - The panel names the apps that keep the headset in call mode (for example, "Discord is using the headphone microphone") and warns when the headset is the default Windows microphone.
-- Optional Windows notifications when the headphones switch to call mode.
+- Optional Windows notifications when an app turns the headset microphone on, and when stereo comes back.
 - **Always stereo** blocks call mode for reliable high-quality playback.
 - Turning Always stereo off returns the exact saved service startup and running state.
 - Final state verification after every operation, with a report you can copy for the developer.
-- **Copy info for the developer** in Settings copies the app and Windows version, the headphone mode, and the error log for a bug report, with your user folder hidden.
+- **Copy diagnostic info** in Settings copies the app and Windows version, the headphone mode, and the error log for a bug report, with your user folder hidden.
 - If the panel ever cannot start, Windows shows a message instead, and with Always stereo on it offers to put Windows back first.
 - 30-language interface with smart Windows language detection and a saved manual choice.
 - Built-in help and safe handling of partial failures.
@@ -118,21 +119,21 @@ Additional highlights:
 
 ### Call of Duty or Warzone voice chat ruins Bluetooth audio
 
-You launch Call of Duty, enter a Warzone match, or enable voice chat in a Black Ops multiplayer lobby. Windows activates the headset microphone, switches from A2DP stereo to HFP call mode, and gunfire, footsteps, music, and spatial audio suddenly sound thin or muffled.
+You launch Call of Duty, enter a Warzone match, or enable voice chat in a Black Ops multiplayer lobby. Windows activates the headset microphone, switches from A2DP stereo to HFP call mode, and gunfire, footsteps, music, and spatial audio suddenly sound thin and flat.
 
-Close or disable the in-game Bluetooth microphone first, then click **Bring back stereo**. If you use a laptop, USB, or standalone microphone and only need the headset for playback, turn on **Always stereo** so Windows cannot select Bluetooth HFP again.
+Leave the match or turn the in-game Bluetooth microphone off: with **Restore stereo automatically** on, stereo comes back by itself a few seconds later. Otherwise click **Restore stereo**. If you use a laptop, USB, or standalone microphone and only need the headset for playback, turn on **Always stereo** so Windows cannot select Bluetooth HFP again.
 
 ### The game closed, but the headset is still stuck in Hands-Free mode
 
-Some games and communication apps release the microphone without Windows restoring the original stereo route. **Bring back stereo** restarts the active HFP service without changing its startup configuration and can release that stuck call session.
+Some games and communication apps release the microphone without Windows restoring the original stereo route. Automatic restore notices that the microphone is free and reconnects the headphones' hands-free link, which ends that stuck call session; **Restore stereo** does the same on demand.
 
 ### Discord and a game are fighting over the headset
 
-Running Discord, Steam Chat, Xbox Game Bar, or in-game voice chat alongside a game can keep the Bluetooth microphone active. The panel shows which app it is. Select a laptop or USB microphone in that app, then click **Bring back stereo** to recover high-quality game audio.
+Running Discord, Steam Chat, Xbox Game Bar, or in-game voice chat alongside a game can keep the Bluetooth microphone active. The panel shows which app it is. Select a laptop or USB microphone in that app: high-quality game audio comes back by itself, or right away with **Restore stereo**.
 
 ### Streaming or recording software triggered low-quality sound
 
-OBS, NVIDIA ShadowPlay, browser recording tools, and other capture software may open the default headset microphone. After changing their input device or stopping capture, click **Bring back stereo** to return to stereo playback.
+OBS, NVIDIA ShadowPlay, browser recording tools, and other capture software may open the default headset microphone. After changing their input device or stopping capture, stereo comes back by itself, or click **Restore stereo**.
 
 ### You want maximum game audio quality and use a separate microphone
 
@@ -144,14 +145,15 @@ OBS, NVIDIA ShadowPlay, browser recording tools, and other capture software may 
 | Control | What it does | Headset microphone | Best used when |
 |:---|:---|:---:|:---|
 | **Tray icon and panel** | Reads the supported HFP services and shows which apps are using the headset microphone, without changing anything. | Available | You want to see the current state or find the app that switched the headset to call mode. |
-| **Bring back stereo** | Restarts only active HFP services without changing their startup type, and recovers an HFP service stuck in the Stopping state. | Preserved | A game or voice app released the microphone, but Windows stayed in call mode. |
+| **Restore stereo automatically** | Waits until no app has used the headset microphone for 4 seconds, then reconnects the headphones' hands-free link so Windows returns to A2DP stereo. Pauses for 10 minutes if an app takes the microphone right after every restore or restoring fails three times in a row. On for new installs, off after an update until you turn it on. | Preserved | You use the headset microphone now and then and want stereo back after every call, recording, or match. |
+| **Restore stereo** | Asks the headphone driver to disconnect and reconnect the hands-free (HFP) link with the standard Bluetooth audio requests, without admin rights. Headphones whose driver does not support this, and an HFP service stuck in the Stopping state, get the previous fix instead: a restart of the active HFP services, which Windows asks permission for. | Preserved | An app released the microphone, but Windows stayed in call mode. |
 | **Always stereo: on** | Stops and disables Bluetooth Classic HFP system-wide after saving the original state. | Disabled | You need reliable stereo playback and can use another microphone—or no microphone. |
 | **Always stereo: off** | Exactly restores the startup and Running/Stopped state saved when it was turned on. Without a saved state, it uses `Manual + Running` recovery defaults. | Previous state | You want the headset microphone back and Windows as it was before. |
 
-The caption under the switch always says which case you are in: **Off** means Windows is set up exactly as without the app; **On** means the headset microphone is off until you turn the switch off.
+The caption under the switch always says which case you are in: **Off** means Windows is set up exactly as it would be without StereoKeeper; **On** means the headset microphone is off until you turn the switch off.
 
 > [!IMPORTANT]
-> Bluetooth Classic cannot provide A2DP-quality stereo playback while the headset's HFP microphone is actively in use. Bring back stereo can clear a **stuck** HFP session, but it cannot bypass this Bluetooth limitation. Always stereo solves the quality problem by disabling HFP, which also disables the Bluetooth headset microphone.
+> Bluetooth Classic cannot provide A2DP-quality stereo playback while the headset's HFP microphone is actively in use. Restore stereo and automatic restore clear a **stuck** HFP session, but they cannot bypass this Bluetooth limitation: while an app records from the headset microphone, the headphones stay in call mode. Always stereo solves the quality problem by disabling HFP, which also disables the Bluetooth headset microphone.
 
 On Windows 11, A2DP and HFP are exposed through unified audio endpoints, and Windows automatically selects HFP when an application opens the headset microphone. For the platform details, see [Microsoft's Bluetooth Classic Audio documentation](https://learn.microsoft.com/windows-hardware/drivers/bluetooth/bluetooth-classic-audio).
 
@@ -159,14 +161,15 @@ On Windows 11, A2DP and HFP are exposed through unified audio endpoints, and Win
 
 1. Download `StereoKeeper-v<version>-win-x64.exe` (or `win-arm64` for ARM PCs) from the [latest release](https://github.com/Avazbek22/StereoKeeper/releases/latest), or install it from the [Microsoft Store](https://apps.microsoft.com/detail/9N3QLB1RBBBC) or with WinGet.
 2. Run it. The icon appears in the Windows tray (check the hidden icons arrow and pin it to the taskbar if you like).
-3. Click the icon. If the headphones are in call mode, the panel names the app that is using the headset microphone: close it or choose another microphone in it.
-4. Click **Bring back stereo**. Windows asks for permission each time the app changes services: click **Yes**.
-5. If you do not need the headset microphone, turn on **Always stereo**.
-6. Turn **Always stereo** off at any time to put everything back exactly as it was.
+3. Click the icon. If the headphones are in call mode, the panel names the app that is using the headset microphone.
+4. Keep **Restore stereo automatically** on: stereo comes back by itself a few seconds after that app is done with the microphone. It is on for new installs; after an update from an earlier version, turn it on in the panel.
+5. Want stereo right now? Click **Restore stereo**. The sound cuts out for a second or two and comes back in stereo, with no Windows prompt.
+6. If you do not need the headset microphone, turn on **Always stereo**. Windows asks for permission: click **Yes**.
+7. Turn **Always stereo** off at any time to put everything back exactly as it was.
 
 After an operation, reconnect the headset or restart audio playback if a game cached the previous Windows audio route.
 
-Settings (the gear in the panel) let you start the app with Windows, turn notifications on or off, and pick a language. They are stored in:
+Settings (the gear in the panel) let you start the app with Windows, turn notifications on or off (including one each time stereo comes back by itself), and pick a language. They are stored in:
 
 ```text
 %AppData%\StereoKeeper\
@@ -187,18 +190,18 @@ On the first run, StereoKeeper checks the ordered Windows UI language preference
 
 ## Troubleshooting playbook
 
-### Call of Duty or Warzone Bluetooth audio sounds muffled
+### Call of Duty or Warzone Bluetooth audio sounds bad
 
 1. Disable in-game voice chat or select a laptop/USB microphone in the Call of Duty audio settings.
 2. Close any lobby, overlay, or background voice application still using the Bluetooth microphone.
-3. Click **Bring back stereo**.
+3. Wait a few seconds for automatic restore, or click **Restore stereo**.
 4. Restart the game audio or reconnect the headset if the old route was cached.
 5. If you do not need the headset microphone, turn on **Always stereo** for reliable A2DP playback.
 
 ### Audio became bad after voice chat
 
 1. Exit every app that might be capturing the Bluetooth microphone.
-2. Click **Bring back stereo**.
+2. Wait a few seconds for automatic restore, or click **Restore stereo**.
 3. Restart playback or reconnect the headset if necessary.
 
 ### Audio becomes bad again immediately
@@ -211,6 +214,14 @@ An application is probably still opening the HFP microphone. The panel names eve
 - The selected input device in Windows and each running application.
 
 Disable microphone access in that application, select a laptop/USB microphone, or turn on **Always stereo**.
+
+### Automatic restore paused itself
+
+StereoKeeper pauses automatic restore for 10 minutes in two cases: an app takes the headset microphone again right after every restore (usually a voice assistant or an app that listens all the time), or restoring failed three times in a row. Without the pause the headphones would reconnect over and over. The panel names the app or shows what went wrong, and **Restore stereo** still works during the pause. If restoring keeps failing, the panel offers **Restart headphone audio**, which restarts the HFP services with Windows' permission.
+
+### The headset microphone did not come back
+
+A few headphones do not bring the microphone back after the hands-free link is reconnected. StereoKeeper asks for it again three times over a few minutes. If that does not help, the panel offers **Open Bluetooth settings**: turn the headphones off and on, or click **Connect** there.
 
 ### I need the headset microphone again
 
@@ -244,6 +255,7 @@ Recovery behavior is intentionally conservative:
 - A system-wide named mutex prevents concurrent operations in different Windows sessions from racing over services or backup state.
 - Every operation reads the final Windows service state and reports partial failures.
 - Live progress is shown while services stop and start, so a slow operation never looks frozen.
+- Restore stereo and automatic restore send only the headphone driver's standard disconnect and reconnect requests for the hands-free link; they change no service, setting, or file, and need no elevation.
 - Service changes run in a separate elevated worker that reports back to the tray app over a named pipe only that worker can connect to.
 - Always stereo disables HFP startup **before** stopping the service, so device triggers or SCM recovery actions cannot restart it midway.
 
@@ -261,7 +273,7 @@ Windows sometimes leaves an HFP service hung in the *Stopping* state. The Servic
 - A service is force-recovered at most once per step. If it hangs again, the app stops and asks for a restart instead of looping.
 - Restore keeps its backup until the restored state is fully verified, including after a required restart.
 
-The app uses the Windows Service Control Manager API. It does **not**:
+Apart from the standard Bluetooth audio requests that reconnect the headphones, the app works through the Windows Service Control Manager API. It does **not**:
 
 - Uninstall or replace Bluetooth drivers.
 - Remove Bluetooth pairings.
@@ -286,17 +298,21 @@ Always stereo affects Bluetooth Classic HFP **system-wide**, not one selected he
 - Windows 10 or Windows 11.
 - Official release builds: self-contained single-file `win-x64` and `win-arm64`.
 - Bluetooth Classic headsets using A2DP/HFP.
-- Showing the status needs no special rights. Windows asks for administrator permission (UAC) each time the app changes services.
+- Showing the status, Restore stereo, and automatic restore need no special rights. Windows asks for administrator permission (UAC) only when the app changes services: for Always stereo, and to restart headphone audio that is stuck or cannot be reconnected any other way.
 
 ## Frequently asked questions
 
 ### Why do my Bluetooth headphones sound bad in Call of Duty or Warzone?
 
-Call of Duty voice chat can open the Bluetooth headset microphone. On Bluetooth Classic devices, Windows must then switch from high-quality A2DP stereo to the lower-bandwidth HFP call profile. The result can sound muffled, compressed, mono, or similar to telephone audio.
+Call of Duty voice chat can open the Bluetooth headset microphone. On Bluetooth Classic devices, Windows must then switch from high-quality A2DP stereo to the lower-bandwidth HFP call profile. The result can sound flat, compressed, mono, or similar to telephone audio.
 
 ### Why is my Bluetooth headset still in Hands-Free mode after closing the game?
 
-The game, an overlay, Discord, or another background process may still hold the microphone open. Windows can also leave the HFP session stuck after the microphone is released. Close every microphone user and click Bring back stereo.
+The game, an overlay, Discord, or another background process may still hold the microphone open. Windows can also leave the HFP session stuck after the microphone is released. Close every microphone user: with automatic restore on, stereo comes back by itself a few seconds later; otherwise click Restore stereo.
+
+### Will stereo come back by itself after a call or a game?
+
+Yes, with **Restore stereo automatically** on. StereoKeeper watches which apps record from the headset microphone, the same information as the microphone icon in the taskbar. Once none has used it for 4 seconds, it reconnects the headphones' hands-free link, and Windows switches back to A2DP stereo. The sound cuts out for a second or two, Windows may briefly play through the laptop speakers, and the headset microphone keeps working for the next call. The 4 seconds keep push-to-talk and short pauses from interrupting your audio.
 
 ### Can I use the Bluetooth headset microphone and high-quality game audio simultaneously?
 
@@ -312,7 +328,7 @@ No. Always stereo stores the original service configuration first. Turn the swit
 
 ### How do I put everything back as it was before the app?
 
-Bring back stereo changes nothing permanently. Always stereo is the only setting the app changes in Windows, so:
+Restore stereo and automatic restore change nothing in Windows. Always stereo is the only setting the app changes, so:
 
 1. Turn **Always stereo** off if it is on.
 2. In the panel's settings, turn off **Start with Windows**.
@@ -326,11 +342,11 @@ The app works at the Windows level, not with a particular model. Windows switche
 
 ### How is this different from turning off "Hands-Free Telephony" in Devices and Printers?
 
-That manual workaround switches HFP off for one paired device and has to be undone by hand. Bring back stereo fixes a stuck call without changing anything, while Always stereo blocks call mode for every headset with one switch, remembers the original Windows state, and puts it back exactly when you turn it off.
+That manual workaround switches HFP off for one paired device and has to be undone by hand. Restore stereo fixes a stuck call without changing anything, automatic restore does it for you after every call, and Always stereo blocks call mode for every headset with one switch, remembers the original Windows state, and puts it back exactly when you turn it off.
 
 ### Does it need administrator rights or run in the background?
 
-Showing the status needs no special rights. Windows asks for permission only when you click Bring back stereo or flip Always stereo; that part runs in a separate short-lived process. The app installs no service or driver, and it starts with Windows only if you turn that on in Settings.
+Showing the status, Restore stereo, and automatic restore need no special rights. Windows asks for permission only when you flip Always stereo, or when headphone audio has to be restarted because it is stuck or the headphones cannot be reconnected any other way; that part runs in a separate short-lived process. The app installs no service or driver, and it starts with Windows only if you turn that on in Settings.
 
 ### Why is it called StereoKeeper now?
 
@@ -347,10 +363,10 @@ The codebase keeps Windows-specific operations separate from recovery logic:
 ```text
 StereoKeeper/
 ├── App/            Startup, single instance, elevated worker, and crash log
-├── Core/           Stereo restart, Always stereo, restore, status, and backup logic
+├── Core/           Automatic restore, stereo reconnect and restart, Always stereo, status, and backup logic
 ├── Gui/            Tray icon, panel, and notifications (Avalonia)
 ├── Localization/   30-language resources and smart culture matching
-└── Windows/        Service Control Manager and Core Audio integration
+└── Windows/        Service Control Manager, Core Audio, and Bluetooth audio driver integration
 
 StereoKeeper.Tests/
 └── Unit and headless UI tests for state transitions, backups, failures, the panel, and localization
@@ -427,7 +443,7 @@ StereoKeeper is free and open source. If it saved your game night, stream, meeti
 
 ## Contributing
 
-Bug reports, reproducible Windows/Bluetooth edge cases, and focused pull requests are welcome. The quickest way to report a problem: open Settings, click **Copy info for the developer**, and paste the result into a new issue together with your headset model and the app that triggered call mode.
+Bug reports, reproducible Windows/Bluetooth edge cases, and focused pull requests are welcome. The quickest way to report a problem: open Settings, click **Copy diagnostic info**, and paste the result into a new issue together with your headset model and the app that triggered call mode.
 
 - [Open an issue](https://github.com/Avazbek22/StereoKeeper/issues/new)
 - [View the source](https://github.com/Avazbek22/StereoKeeper)
