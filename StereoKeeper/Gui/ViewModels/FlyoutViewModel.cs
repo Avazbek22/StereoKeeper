@@ -84,6 +84,9 @@ public sealed class FlyoutViewModel : ObservableObject
     private QuickRestoreSteps? _quickSteps;
     private QuickRestoreSteps? _autoSteps;
     private string? _stateNotice;
+
+    /// <summary>The headphones' name from the last check that saw them.</summary>
+    private string? _lastDeviceName;
     private string? _autoReport;
     private ToggleReport? _report;
     private string? _failure;
@@ -846,9 +849,14 @@ public sealed class FlyoutViewModel : ObservableObject
         var status = _status;
         var now = _clock.Elapsed;
 
-        // Device card.
-        HasDevice = status.DeviceName is not null;
-        DeviceTitle = status.DeviceName ?? (status.Phase == HeadsetPhase.Loading
+        // Device card. A restore without permission briefly disconnects the headphones' call mode, and
+        // a check in that moment may not see them: keep their name instead of "No headphones".
+        if (status.DeviceName is not null)
+            _lastDeviceName = status.DeviceName;
+        var restoringQuietly = (_quick && Mode == FlyoutMode.Working) || AutoRestoring;
+        var deviceName = status.DeviceName ?? (restoringQuietly ? _lastDeviceName : null);
+        HasDevice = deviceName is not null;
+        DeviceTitle = deviceName ?? (status.Phase == HeadsetPhase.Loading
             ? Text.Get("gui.device.checking")
             : Text.Get("gui.device.none"));
         DeviceSubtitle = HasDevice ? Text.Get("gui.device.connected") : Text.Get("gui.device.noneHint");

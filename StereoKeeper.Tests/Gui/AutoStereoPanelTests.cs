@@ -102,6 +102,25 @@ public sealed class AutoStereoPanelTests
     });
 
     [Fact]
+    public Task TheHeadphonesKeepTheirNameWhileTheyReconnect() => Ui.RunAsync(() =>
+    {
+        var (harness, auto) = Harness();
+        var panel = harness.Create(Stereo());
+        var name = panel.DeviceTitle;
+
+        // The restore drops the call mode for a moment, and a check sees no headphones.
+        auto.Set(new AutoStereoSnapshot(AutoStereoState.Restoring, [], Since: DateTime.UtcNow));
+        panel.ApplyStatus(Empty());
+
+        Assert.True(panel.HasDevice);
+        Assert.Equal(name, panel.DeviceTitle);
+
+        auto.Set(new AutoStereoSnapshot(AutoStereoState.Idle, []));
+
+        Assert.False(panel.HasDevice);
+    });
+
+    [Fact]
     public Task AnAppThatKeepsTakingTheMicIsNamed() => Ui.RunAsync(() =>
     {
         var (harness, auto) = Harness();
