@@ -25,8 +25,8 @@ public sealed class AppInfoTests
     [Fact]
     public void AppDisplayNameIncludesVersionTag()
     {
-        Assert.Equal("v3.0", AppInfo.AppVersionTag);
-        Assert.Equal("StereoKeeper v3.0", AppInfo.AppDisplayName);
+        Assert.Equal("v3.1", AppInfo.AppVersionTag);
+        Assert.Equal("StereoKeeper v3.1", AppInfo.AppDisplayName);
     }
 
     // The release script names the files after the project version, the panel shows this constant.
