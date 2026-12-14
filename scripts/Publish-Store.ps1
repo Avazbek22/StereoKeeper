@@ -67,6 +67,7 @@ $listingLimits = @{
     SearchTerm = 30
     SearchTermWords = 21
     Caption = 200
+    ReleaseNotes = 1500
 }
 
 # Rows of the listing that hold images. The text-only CSV leaves them out, so importing it keeps
@@ -136,17 +137,20 @@ function Select-ManifestTexts {
 }
 
 # The Store listing texts, one file per manifest language: packaging/store/texts/<language>.json.
+# What's new in this version is the release note of winget-locales.json, so the Store and WinGet
+# describe each release with the same words.
 function Read-ListingTexts {
-    param([string[]]$Languages)
+    param([Collections.Specialized.OrderedDictionary]$Texts)
 
     $listing = [ordered]@{}
-    foreach ($language in $Languages) {
+    foreach ($language in $Texts.Keys) {
         $path = Join-Path $listingTextsDirectory "$language.json"
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
             throw "The Store listing has no texts for ${language}: $path is missing."
         }
 
         $text = Get-Content -Raw -LiteralPath $path -Encoding UTF8 | ConvertFrom-Json
+        $text | Add-Member -NotePropertyName releaseNotes -NotePropertyValue $Texts[$language].ReleaseNotes -Force
         Assert-ListingTexts -Language $language -Text $text
         $listing[$language] = $text
     }
@@ -177,6 +181,7 @@ function Assert-ListingTexts {
 
     & $check "shortDescription" $Text.shortDescription $listingLimits.ShortDescription
     & $check "description" $Text.description $listingLimits.Description
+    & $check "releaseNotes" $Text.releaseNotes $listingLimits.ReleaseNotes
 
     $features = @($Text.features)
     if ($features.Count -lt 1 -or $features.Count -gt $listingLimits.Features) {
@@ -328,6 +333,7 @@ function Get-ListingValue {
         '^Title$' { return "StereoKeeper" }
         '^ShortDescription$' { return ConvertTo-ListingText $Text.shortDescription }
         '^Description$' { return ConvertTo-ListingText $Text.description }
+        '^ReleaseNotes$' { return ConvertTo-ListingText $Text.releaseNotes }
         '^Feature(\d+)$' { return Get-ListingItem $Text.features $Matches[1] }
         '^SearchTerm(\d+)$' { return Get-ListingItem $Text.searchTerms $Matches[1] }
         '^DesktopScreenshotCaption(\d+)$' { return Get-ListingItem $Text.screenshotCaptions $Matches[1] }
@@ -407,7 +413,7 @@ if (-not $packageVersion.EndsWith(".0")) {
 }
 
 $texts = Select-ManifestTexts (Read-StoreTexts)
-$listing = Read-ListingTexts -Languages @($texts.Keys)
+$listing = Read-ListingTexts -Texts $texts
 
 if ($ValidateConfigurationOnly) {
     Write-Host "Store configuration is valid:" -ForegroundColor Green

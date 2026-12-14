@@ -16,6 +16,25 @@ internal static class CoreAudioInterop
 
     public static StrategyBasedComWrappers ComWrappers { get; } = new();
 
+    /// <summary>Runs <paramref name="action"/> with COM initialized on this thread and a fresh enumerator.</summary>
+    public static T? WithEnumerator<T>(Func<IMMDeviceEnumerator, T> action)
+    {
+        var comInitialized = CoInitializeEx(IntPtr.Zero, CoinitMultithreaded);
+        try
+        {
+            if (CoCreateInstance(in MMDeviceEnumeratorClsid, IntPtr.Zero, ClsctxAll, typeof(IMMDeviceEnumerator).GUID, out var rawEnumerator) < 0)
+                return default;
+
+            using var enumerator = ComRef<IMMDeviceEnumerator>.TryWrap(rawEnumerator);
+            return enumerator is null ? default : action(enumerator.Value);
+        }
+        finally
+        {
+            if (comInitialized >= 0)
+                CoUninitialize();
+        }
+    }
+
     public const int ClsctxAll = 0x17;
     public const int DataFlowRender = 0;
     public const int DataFlowCapture = 1;
@@ -33,6 +52,7 @@ internal static class CoreAudioInterop
     public const int AudclntSNoSingleProcess = 0x0889000D;
 
     private const ushort VtLpwstr = 31;
+    private const ushort VtBlob = 65;
     private const ushort VtClsid = 72;
 
     public static readonly PropertyKey DeviceFriendlyName =
@@ -40,6 +60,10 @@ internal static class CoreAudioInterop
 
     public static readonly PropertyKey DeviceContainerId =
         new(new Guid("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C"), 2);
+
+    /// <summary>PKEY_AudioEngine_DeviceFormat: the endpoint's device format, a WAVEFORMATEX blob.</summary>
+    public static readonly PropertyKey AudioEngineDeviceFormat =
+        new(new Guid("F19F064D-082C-4E27-BC73-6882A1BB8E4C"), 0);
 
     [DllImport("ole32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -89,6 +113,29 @@ internal static class CoreAudioInterop
             return value.VarType == VtClsid && value.Value != IntPtr.Zero
                 ? Marshal.PtrToStructure<Guid>(value.Value)
                 : null;
+        }
+        finally
+        {
+            _ = PropVariantClear(ref value);
+        }
+    }
+
+    /// <summary>
+    /// Reads nChannels from a WAVEFORMATEX blob property. A VT_BLOB keeps its size in the first
+    /// union slot and the data pointer in the second, on every supported architecture.
+    /// </summary>
+    public static int? TryGetFormatChannels(IPropertyStore store, PropertyKey key)
+    {
+        if (store.GetValue(in key, out var value) != SOk)
+            return null;
+
+        try
+        {
+            if (value.VarType != VtBlob || value.Value2 == IntPtr.Zero)
+                return null;
+
+            var size = unchecked((uint)value.Value.ToInt64());
+            return size >= 4 ? Marshal.ReadInt16(value.Value2, 2) : null;
         }
         finally
         {
@@ -189,6 +236,9 @@ internal partial interface IMMDeviceEnumerator
 
     [PreserveSig]
     int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr endpoint);
+
+    [PreserveSig]
+    int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IntPtr device);
 }
 
 [GeneratedComInterface]
@@ -214,6 +264,9 @@ internal partial interface IMMDevice
 
     [PreserveSig]
     int GetId(out IntPtr id);
+
+    [PreserveSig]
+    int GetState(out uint state);
 }
 
 [GeneratedComInterface]
@@ -244,6 +297,48 @@ internal partial interface IAudioSessionManager2
     // IAudioSessionManager2
     [PreserveSig]
     int GetSessionEnumerator(out IntPtr sessionEnumerator);
+
+    [PreserveSig]
+    int RegisterSessionNotification(IntPtr sessionNotification);
+
+    [PreserveSig]
+    int UnregisterSessionNotification(IntPtr sessionNotification);
+}
+
+/// <summary>Callback: an app created a new audio session on the endpoint.</summary>
+[GeneratedComInterface]
+[Guid("641DD20B-4D41-49CC-ABA3-174B9477BB08")]
+internal partial interface IAudioSessionNotification
+{
+    [PreserveSig]
+    int OnSessionCreated(IntPtr newSession);
+}
+
+/// <summary>Callback: a change of one audio session. Only the state and disconnection matter here.</summary>
+[GeneratedComInterface]
+[Guid("24918ACC-64B3-37C1-8CA9-74A66E9957A8")]
+internal partial interface IAudioSessionEvents
+{
+    [PreserveSig]
+    int OnDisplayNameChanged(IntPtr newDisplayName, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnIconPathChanged(IntPtr newIconPath, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnSimpleVolumeChanged(float newVolume, int newMute, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnChannelVolumeChanged(uint channelCount, IntPtr newChannelVolumes, uint changedChannel, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnGroupingParamChanged(IntPtr newGroupingParam, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnStateChanged(int newState);
+
+    [PreserveSig]
+    int OnSessionDisconnected(int disconnectReason);
 }
 
 [GeneratedComInterface]

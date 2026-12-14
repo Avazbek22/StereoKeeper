@@ -110,17 +110,25 @@ public sealed class FileGuiSettingsStore(string? filePath = null) : IGuiSettings
 
     public GuiSettings Load()
     {
+        var existed = false;
+        GuiSettings settings;
         try
         {
-            return File.Exists(_filePath)
+            existed = File.Exists(_filePath);
+            settings = existed
                 ? JsonSerializer.Deserialize(File.ReadAllText(_filePath), GuiSettingsJsonContext.Default.GuiSettings)
                   ?? new GuiSettings()
                 : new GuiSettings();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            return new GuiSettings();
+            settings = new GuiSettings();
         }
+
+        // Settings saved by an earlier version have no choice yet: those users get the switch off
+        // and see it in the panel; a new install starts with it on.
+        settings.AutoStereo ??= !existed;
+        return settings;
     }
 
     public void Save(GuiSettings settings)
@@ -174,6 +182,8 @@ internal static class ShellCommands
             Start("ms-settings:sound");
         }
     }
+
+    public static void OpenBluetoothSettings() => Start("ms-settings:bluetooth");
 
     private static void Start(string target)
     {

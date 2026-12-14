@@ -13,7 +13,7 @@ public sealed class AppInfo
     /// chosen language.
     /// </summary>
     public const string LegacyName = "BluetoothHandsFreeToggle";
-    public const string AppDisplayVersion = "3.0";
+    public const string AppDisplayVersion = "3.1";
     public const string AppVersionTag = "v" + AppDisplayVersion;
     public const string AppDisplayName = AppName + " " + AppVersionTag;
     public const string SupportUrl = "https://boosty.to/avazbek22";

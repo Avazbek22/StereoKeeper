@@ -49,6 +49,20 @@ public sealed class StorePackageTests
             languages.Order(StringComparer.Ordinal));
     }
 
+    /// <summary>Publish-Store.ps1 fills the Store's What's new with the WinGet release notes.</summary>
+    [Fact]
+    public void TheReleaseNotesFitTheStoreWhatsNew()
+    {
+        using var locales = JsonDocument.Parse(File.ReadAllText(Path.Combine(FindRepositoryRoot(), "scripts", "winget-locales.json")));
+
+        Assert.All(locales.RootElement.EnumerateObject(), locale =>
+        {
+            var notes = locale.Value.GetProperty("ReleaseNotes").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(notes), locale.Name);
+            Assert.InRange(notes!.Length, 1, 1500);
+        });
+    }
+
     [Fact]
     public void TheStartupTaskStartsTheAppInTheTray()
     {

@@ -22,12 +22,20 @@ public sealed class UiText
     {
         HelpSections =
         [
-            new(Text.Get("gui.help.why.title"), Text.Get("gui.help.why.body")),
-            new(Text.Get("gui.help.fix.title"), Text.Get("gui.help.fix.body")),
-            new(Text.Get("gui.help.hard.title"), Text.Get("gui.help.hard.body")),
-            new(Text.Get("gui.help.mic.title"), Text.Get("gui.help.mic.body")),
-            new(Text.Get("gui.help.undo.title"), Text.Get("gui.help.undo.body")),
-            new(Text.Get("gui.help.safety.title"), Text.Get("gui.help.safety.body")),
+            Section("why"),
+            Section("fix"),
+            Section("auto"),
+            Section("hard"),
+            Section("choose"),
+            Section("monoInUse"),
+            Section("dropout"),
+            Section("mic"),
+            Section("paused"),
+            Section("micGone"),
+            Section("headphones"),
+            Section("privacy"),
+            Section("undo"),
+            Section("safety"),
             new(
                 Text.Get("gui.help.details.title"),
                 Text.Get(isStoreApp ? "gui.help.details.storeBody" : "gui.help.details.body"),
@@ -35,12 +43,16 @@ public sealed class UiText
         ];
     }
 
+    private static HelpSection Section(string name)
+        => new(Text.Get($"gui.help.{name}.title"), Text.Get($"gui.help.{name}.body"));
+
     public string AppTitle { get; } = "StereoKeeper";
     public string Settings { get; } = Text.Get("gui.settings");
     public string Back { get; } = Text.Get("gui.back");
     public string AdminRequired { get; } = Text.Get("gui.adminRequired");
 
     public string HardTitle { get; } = Text.Get("gui.hardCard.title");
+    public string AutoTitle { get; } = Text.Get("gui.autoCard.title");
 
     public string StepsTitle { get; } = Text.Get("gui.steps.title");
     public string MicTitle { get; } = Text.Get("gui.mic.title");
@@ -61,9 +73,10 @@ public sealed class UiText
     public string LanguageDescription { get; } = Text.Format("gui.settings.languageDesc", AppLanguageCatalog.All.Count);
     public string Notifications { get; } = Text.Get("gui.settings.notifications");
     public string NotifyCall { get; } = Text.Get("gui.settings.notifyCall");
-    public string NotifyCallDescription { get; } = Text.Get("gui.settings.notifyCallDesc");
     public string NotifyMic { get; } = Text.Get("gui.settings.notifyMic");
     public string NotifyMicDescription { get; } = Text.Get("gui.settings.notifyMicDesc");
+    public string NotifyRestored { get; } = Text.Get("gui.settings.notifyRestored");
+    public string NotifyRestoredDescription { get; } = Text.Get("gui.settings.notifyRestoredDesc");
     public string About { get; } = Text.Get("gui.settings.about");
     public string VersionLabel { get; } = Text.Get("gui.settings.version");
     public string Diagnostics { get; } = Text.Get("gui.settings.diagnostics");

@@ -22,7 +22,7 @@ public sealed class FlyoutViewModelTests
         var panel = new PanelHarness().Create();
 
         Assert.Equal(FlyoutMode.Live, panel.Mode);
-        Assert.Equal("Checking the headphones…", panel.Title);
+        Assert.Equal("Checking your headphones…", panel.Title);
         Assert.False(panel.HasPrimary);
         Assert.False(panel.HardSwitchEnabled);
         Assert.Equal("StereoKeeper — checking…", panel.TrayState.Tooltip);
@@ -34,13 +34,13 @@ public sealed class FlyoutViewModelTests
         var panel = new PanelHarness().Create(Empty());
 
         Assert.False(panel.HasDevice);
-        Assert.Equal("Headphones not connected", panel.Title);
+        Assert.Equal("No headphones connected", panel.Title);
         Assert.True(panel.HasRingIcon);
         Assert.Empty(panel.CenterText);
-        Assert.Equal("Restart headphone sound", panel.PrimaryText);
+        Assert.Equal("Restart headphone audio", panel.PrimaryText);
         Assert.False(panel.PrimaryIsMain);
         Assert.Equal(ContextKind.MicNone, panel.Context);
-        Assert.Equal("Connect your headphones to see which apps use their microphone.", panel.MicDescription);
+        Assert.Equal("Connect your headphones to see which apps are using their mic.", panel.MicDescription);
         Assert.Null(panel.TrayState.Dot);
     });
 
@@ -51,14 +51,14 @@ public sealed class FlyoutViewModelTests
 
         Assert.Equal(HeadsetName, panel.DeviceTitle);
         Assert.Equal("Stereo", panel.ChipText);
-        Assert.Equal("Sound is fine", panel.Title);
+        Assert.Equal("Sound is good", panel.Title);
         Assert.Equal(ContextKind.MicFree, panel.Context);
         Assert.True(panel.ShowDefaultMicrophone);
         Assert.Equal(Tone.Green, panel.TrayState.Dot);
         Assert.True(panel.HasRingIcon);
         Assert.Empty(panel.CenterText);
         Assert.False(panel.HardSwitchOn);
-        Assert.StartsWith("Off: Windows is set up exactly as without the app.", panel.HardCaption, StringComparison.Ordinal);
+        Assert.StartsWith("Off. Windows is set up exactly as it would be without StereoKeeper.", panel.HardCaption, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -67,10 +67,10 @@ public sealed class FlyoutViewModelTests
         var panel = new PanelHarness().Create(CallMode("Discord", "Google Chrome"));
 
         Assert.Equal("Mono", panel.ChipText);
-        Assert.Equal("Headphones are in call mode", panel.Title);
-        Assert.Equal("That is why the sound is mono and muffled: Discord and Google Chrome are using the headphone microphone.", panel.Description);
-        Assert.Equal("Close Discord and Google Chrome or choose another microphone in them, or the sound turns mono again.", panel.MicDescription);
-        Assert.Equal("Bring back stereo", panel.PrimaryText);
+        Assert.Equal("Headphones in call mode", panel.Title);
+        Assert.Equal("Discord and Google Chrome are using your headphone mic, so sound is mono and muffled.", panel.Description);
+        Assert.Equal("Close Discord and Google Chrome or pick a different mic in them, or sound will switch back to mono.", panel.MicDescription);
+        Assert.Equal("Restore stereo", panel.PrimaryText);
         Assert.True(panel.PrimaryIsMain);
         Assert.True(panel.PrimaryShowsShield);
         Assert.Equal(ContextKind.MicBusy, panel.Context);
@@ -109,7 +109,7 @@ public sealed class FlyoutViewModelTests
         Assert.False(panel.HasPrimary);
         Assert.Equal(ContextKind.MicOff, panel.Context);
         Assert.Equal("off", panel.MicStatusText);
-        Assert.StartsWith("On: the headphone microphone is off.", panel.HardCaption, StringComparison.Ordinal);
+        Assert.StartsWith("On. Your headphone mic is disabled.", panel.HardCaption, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -118,8 +118,8 @@ public sealed class FlyoutViewModelTests
         var services = new List<ServiceSnapshot> { Service("BthHFSrv"), Service("BTAGService", ServiceRunState.StopPending) };
         var panel = new PanelHarness().Create(LiveStatus.Evaluate(services, IdleHeadset(), new HashSet<string> { "BTAGService" }));
 
-        Assert.Equal("Headphone sound is stuck", panel.Title);
-        Assert.Equal("Windows stopped responding while switching the headphone mode. The button below restarts everything safely.", panel.Description);
+        Assert.Equal("Headphone audio is stuck", panel.Title);
+        Assert.Equal("Windows stopped responding while switching headphone modes. The button below safely restarts everything.", panel.Description);
         Assert.True(panel.PrimaryIsMain);
         Assert.Equal(Tone.Amber, panel.TrayState.Dot);
     });
@@ -149,7 +149,7 @@ public sealed class FlyoutViewModelTests
         Assert.True(panel.IsBusy);
         Assert.True(panel.HasRingIcon);
         Assert.Empty(panel.CenterText);
-        Assert.Equal("Click “Yes” in the Windows prompt.", panel.Description);
+        Assert.Equal("Click Yes in the Windows prompt.", panel.Description);
         Assert.Equal(ContextKind.Steps, panel.Context);
         Assert.Equal(5, panel.Steps.Count);
         Assert.All(panel.Steps, step => Assert.True(step.IsPending));
@@ -173,9 +173,9 @@ public sealed class FlyoutViewModelTests
         await panel.RunAsync(OperationKind.Soft);
 
         Assert.Equal(FlyoutMode.Live, panel.Mode);
-        Assert.Equal("Headphones are in call mode", panel.Title);
+        Assert.Equal("Headphones in call mode", panel.Title);
         Assert.True(panel.HasNotice);
-        Assert.Equal("Cancelled: “No” was chosen in the Windows prompt. Nothing changed.", panel.Notice);
+        Assert.Equal("Canceled: you chose No in the Windows prompt. Nothing was changed.", panel.Notice);
     });
 
     [Fact]
@@ -217,15 +217,15 @@ public sealed class FlyoutViewModelTests
         panel.ApplyStatus(Stereo());
 
         Assert.Equal(FlyoutMode.Done, panel.Mode);
-        Assert.Equal("Stereo is back", panel.Title);
-        Assert.Equal("This was a one-time restart: Windows settings did not change, so there is nothing to undo.", panel.Description);
+        Assert.Equal("Stereo restored", panel.Title);
+        Assert.Equal("This was a one-time restart. No Windows settings were changed, so there’s nothing to undo.", panel.Description);
         Assert.Equal("Close", panel.PrimaryText);
         Assert.Equal(1, refreshRequests);
 
         panel.PrimaryCommand.Execute(null);
 
         Assert.Equal(FlyoutMode.Live, panel.Mode);
-        Assert.Equal("Sound is fine", panel.Title);
+        Assert.Equal("Sound is good", panel.Title);
     });
 
     [Fact]
@@ -239,7 +239,7 @@ public sealed class FlyoutViewModelTests
         Assert.Equal(FlyoutMode.Done, panel.Mode);
         Assert.Equal("Still mono", panel.Title);
         Assert.Same(Icons.Mic, panel.RingIcon);
-        Assert.Contains("Discord is still using the headphone microphone", panel.Description, StringComparison.Ordinal);
+        Assert.Contains("Discord is still using your headphone mic", panel.Description, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -272,7 +272,7 @@ public sealed class FlyoutViewModelTests
         Assert.Equal([OperationKind.Hard], harness.Runner.Calls);
         Assert.Equal(FlyoutMode.RebootRequired, panel.Mode);
         Assert.Equal("Restart required", panel.Title);
-        Assert.Equal("Call mode is already blocked. Restart the computer for “Always stereo” to take effect.", panel.Description);
+        Assert.Equal("Call mode is already blocked. Restart your PC to finish turning on “Always stereo”.", panel.Description);
         Assert.Equal(ContextKind.Info, panel.Context);
         Assert.Equal(["Bluetooth Audio Gateway (HFP) is still running.", "Restart Windows to finish."], panel.InfoLines);
         Assert.True(panel.CanCopyReport);
@@ -289,7 +289,7 @@ public sealed class FlyoutViewModelTests
         await panel.RunAsync(OperationKind.Soft);
 
         Assert.Equal(FlyoutMode.Failed, panel.Mode);
-        Assert.Equal("Could not bring back stereo", panel.Title);
+        Assert.Equal("Couldn’t restore stereo", panel.Title);
         Assert.Equal(["BthHFSrv did not stop within 60 s."], panel.InfoLines);
         Assert.Equal("Copy report", panel.CopyReportText);
 
@@ -311,7 +311,7 @@ public sealed class FlyoutViewModelTests
         await panel.RunAsync(OperationKind.Restore);
 
         Assert.Equal(FlyoutMode.Failed, panel.Mode);
-        Assert.Equal("Could not put things back", panel.Title);
+        Assert.Equal("Couldn’t undo changes", panel.Title);
         Assert.Equal(["The file is not a valid application."], panel.InfoLines);
     });
 
@@ -339,7 +339,7 @@ public sealed class FlyoutViewModelTests
 
         Assert.Equal([OperationKind.Restore], harness.Runner.Calls);
         Assert.Equal(FlyoutMode.Done, panel.Mode);
-        Assert.Equal("Everything is as it was", panel.Title);
+        Assert.Equal("All changes undone", panel.Title);
     });
 
     [Fact]
@@ -368,8 +368,8 @@ public sealed class FlyoutViewModelTests
         panel.ApplyStatus(CallMode("Discord"));
 
         var notification = Assert.Single(notifications);
-        Assert.Equal("Headphones switched to call mode", notification.Title);
-        Assert.Equal("Discord is using the headphone microphone, so the sound turned mono.", notification.Body);
+        Assert.Equal("Switched to mono", notification.Title);
+        Assert.Equal("Discord is using your headphone mic, so your headphones are in call mode.", notification.Body);
     });
 
     [Fact]
@@ -382,7 +382,7 @@ public sealed class FlyoutViewModelTests
         panel.ApplyStatus(CallMode("Discord", "Zoom"));
 
         var notification = Assert.Single(notifications);
-        Assert.Equal("Zoom started recording from the headphone microphone.", notification.Body);
+        Assert.Equal("Zoom started recording from your headphone mic.", notification.Body);
     });
 
     [Fact]
@@ -400,7 +400,7 @@ public sealed class FlyoutViewModelTests
         panel.ApplyStatus(CallMode("Zoom"));
 
         var notification = Assert.Single(notifications);
-        Assert.Equal("Headphone microphone in use", notification.Title);
+        Assert.Equal("Headphone mic in use", notification.Title);
         Assert.False(harness.Settings.Stored.NotifyCallMode);
         Assert.False(harness.Settings.Stored.NotifyMicrophone);
         Assert.Equal(2, harness.Settings.Saves);
@@ -500,7 +500,7 @@ public sealed class FlyoutViewModelTests
             Assert.Equal("Настройки", panel.L.Settings);
             Assert.Equal("Наушники в режиме звонка", panel.Title);
             Assert.Equal("Вернуть стерео", panel.PrimaryText);
-            Assert.StartsWith("Выключено: Windows настроена так же, как без программы.", panel.HardCaption, StringComparison.Ordinal);
+            Assert.StartsWith("Выключено: Windows настроена так же, как без StereoKeeper.", panel.HardCaption, StringComparison.Ordinal);
             Assert.Equal("Русский", panel.CurrentLanguageName);
             Assert.True(panel.Languages.Single(option => option.Language == AppLanguage.Russian).IsCurrent);
             Assert.Equal(1, languageChanges);
@@ -520,7 +520,7 @@ public sealed class FlyoutViewModelTests
         panel.ShowSettingsCommand.Execute(null);
 
         Assert.True(panel.CanCopyDiagnostics);
-        Assert.Equal("Copy info for the developer", panel.DiagnosticsText);
+        Assert.Equal("Copy diagnostic info", panel.DiagnosticsText);
 
         await panel.CopyDiagnosticsAsync();
 
@@ -530,7 +530,7 @@ public sealed class FlyoutViewModelTests
 
         panel.BackCommand.Execute(null);
 
-        Assert.Equal("Copy info for the developer", panel.DiagnosticsText);
+        Assert.Equal("Copy diagnostic info", panel.DiagnosticsText);
     });
 
     [Fact]
@@ -543,7 +543,7 @@ public sealed class FlyoutViewModelTests
         await panel.CopyDiagnosticsAsync();
 
         Assert.Null(harness.Shell.Clipboard);
-        Assert.Equal("Copy info for the developer", panel.DiagnosticsText);
+        Assert.Equal("Copy diagnostic info", panel.DiagnosticsText);
         Assert.True(panel.CopyDiagnosticsCommand.CanExecute(null));
     });
 

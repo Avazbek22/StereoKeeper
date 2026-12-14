@@ -5,10 +5,12 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using StereoKeeper.App;
 using StereoKeeper.Core;
+using StereoKeeper.Gui.Model;
 using StereoKeeper.Gui.Services;
 using StereoKeeper.Gui.Tray;
 using StereoKeeper.Gui.ViewModels;
 using StereoKeeper.Localization;
+using StereoKeeper.Windows;
 
 namespace StereoKeeper.Gui;
 
@@ -29,6 +31,8 @@ public sealed class TrayController : IShell, IDisposable
     private readonly FlyoutWindow _window;
     private readonly NotifyIcon _icon;
     private readonly StatusMonitor _monitor;
+    private readonly AutoStereoController _autoStereo;
+    private readonly WindowsMicrophoneActivity _microphoneActivity;
     private readonly DispatcherTimer _ticker;
     private bool _disposed;
 
@@ -44,8 +48,23 @@ public sealed class TrayController : IShell, IDisposable
 
         var autostart = CreateAutostart(executablePath);
 
-        _viewModel = new FlyoutViewModel(runner, autostart, new FileGuiSettingsStore(), this, new EngineDiagnosticsSource(engine));
-        _monitor = new StatusMonitor(new EngineStatusSource(engine), _viewModel.ApplyStatus);
+        // The controller asks the panel whether it is busy, and the panel shows the controller.
+        FlyoutViewModel? panel = null;
+        _microphoneActivity = new WindowsMicrophoneActivity();
+        _autoStereo = new AutoStereoController(
+            new HandsFreeReconnector(new WindowsHandsFreeLinks()),
+            _microphoneActivity,
+            () => panel?.IsBusy == true);
+        _viewModel = panel = new FlyoutViewModel(
+            runner, autostart, new FileGuiSettingsStore(), this, new EngineDiagnosticsSource(engine), _autoStereo);
+        _monitor = new StatusMonitor(new EngineStatusSource(engine), OnStatus)
+        {
+            WantsFrequentChecks = () => _autoStereo.WantsFrequentChecks
+        };
+        _autoStereo.RestoreFinished += (_, _) => _monitor.RefreshNow();
+
+        // A recording that starts or stops is checked at once instead of at the next interval.
+        _microphoneActivity.Changed += (_, _) => _monitor.RefreshNow();
         _window = new FlyoutWindow { DataContext = _viewModel };
         _window.PanelHidden += (_, _) =>
         {
@@ -70,13 +89,28 @@ public sealed class TrayController : IShell, IDisposable
         _ticker = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => _viewModel.Tick());
         _viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(FlyoutViewModel.Mode) or "")
-                _ticker.IsEnabled = _viewModel.Mode == FlyoutMode.Working;
+            if (e.PropertyName is nameof(FlyoutViewModel.Mode) or nameof(FlyoutViewModel.NeedsTicking) or "")
+                _ticker.IsEnabled = _viewModel.NeedsTicking;
         };
 
         _viewModel.StatusRefreshRequested += (_, _) => _monitor.RefreshNow();
 
         UpdateIcon(_viewModel.TrayState);
+    }
+
+    private void OnStatus(LiveStatus status)
+    {
+        // The automatic restore goes first, so the panel shows what it decided about this status.
+        try
+        {
+            _autoStereo.OnStatus(status);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            CrashLog.Write("Auto stereo: handling a status update failed", exception);
+        }
+
+        _viewModel.ApplyStatus(status);
     }
 
     public void Start(bool showPanel, SingleInstance? instance)
@@ -196,6 +230,12 @@ public sealed class TrayController : IShell, IDisposable
 
     public void OpenUrl(string url) => ShellCommands.OpenUrl(url);
 
+    public void OpenBluetoothSettings()
+    {
+        _window.HideAnimated();
+        ShellCommands.OpenBluetoothSettings();
+    }
+
     public void OpenSoundRecordingSettings()
     {
         _window.HideAnimated();
@@ -236,6 +276,7 @@ public sealed class TrayController : IShell, IDisposable
         _disposed = true;
         _ticker.Stop();
         _monitor.Dispose();
+        _microphoneActivity.Dispose();
         _icon.Dispose();
         _window.Close();
     }
