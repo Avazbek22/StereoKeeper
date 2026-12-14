@@ -78,12 +78,14 @@
                     <Border Classes="card">
                         <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12">
-                                <StackPanel VerticalAlignment="Center">
+                                <StackPanel VerticalAlignment="Center"
+                                            Opacity="{Binding NotifyCallOpacity}">
                                     <TextBlock Classes="label" Text="{Binding L.NotifyCall}" />
-                                    <TextBlock Classes="caption" Text="{Binding L.NotifyCallDescription}" />
+                                    <TextBlock Classes="caption" Text="{Binding NotifyCallCaption}" />
                                 </StackPanel>
                                 <c:PillSwitch Grid.Column="1" Name="NotifyCallSwitch" VerticalAlignment="Center"
                                               IsChecked="{Binding NotifyCallMode}"
+                                              IsEnabled="{Binding NotifyCallAvailable}"
                                               AutomationProperties.Name="{Binding L.NotifyCall}" />
                             </Grid>
                             <Border Classes="divider" />
@@ -95,6 +97,16 @@
                                 <c:PillSwitch Grid.Column="1" Name="NotifyMicSwitch" VerticalAlignment="Center"
                                               IsChecked="{Binding NotifyMicrophone}"
                                               AutomationProperties.Name="{Binding L.NotifyMic}" />
+                            </Grid>
+                            <Border Classes="divider" IsVisible="{Binding HasAutoSwitch}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12" IsVisible="{Binding HasAutoSwitch}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Classes="label" Text="{Binding L.NotifyRestored}" />
+                                    <TextBlock Classes="caption" Text="{Binding L.NotifyRestoredDescription}" />
+                                </StackPanel>
+                                <c:PillSwitch Grid.Column="1" Name="NotifyRestoredSwitch" VerticalAlignment="Center"
+                                              IsChecked="{Binding NotifyStereoRestored}"
+                                              AutomationProperties.Name="{Binding L.NotifyRestored}" />
                             </Grid>
                         </StackPanel>
                     </Border>

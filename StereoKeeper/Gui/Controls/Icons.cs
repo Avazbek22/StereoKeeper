@@ -33,6 +33,8 @@ public static class Icons
 
     public static Geometry Bluetooth { get; } = Parse("m7 7 10 10-5 5V2l5 5L7 17");
 
+    public static Geometry Pause { get; } = Parse("M9 5v14 M15 5v14");
+
     public static Geometry Heart { get; } = Parse(
         "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z");
 

@@ -276,3 +276,50 @@ public sealed class OperationSteps
     private static string WholeSeconds(TimeSpan? elapsed)
         => Math.Max(0, (int)(elapsed ?? TimeSpan.Zero).TotalSeconds).ToString(CultureInfo.CurrentCulture);
 }
+
+/// <summary>
+/// The three steps of the restore without administrator rights. The reconnect reports no progress
+/// of its own, so the steps follow its usual timeline (about two seconds).
+/// </summary>
+public sealed class QuickRestoreSteps
+{
+    private static readonly TimeSpan SecondStepAt = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan ThirdStepAt = TimeSpan.FromMilliseconds(1600);
+    private static readonly TimeSpan TypicalDuration = TimeSpan.FromSeconds(2.5);
+
+    public QuickRestoreSteps()
+    {
+        Items =
+        [
+            new StepItem(StepKind.Stop, null, Text.Get("gui.step.quick.leave"), Text.Get("gui.step.detail.requested")),
+            new StepItem(StepKind.Start, null, Text.Get("gui.step.quick.reconnect"), Text.Get("gui.step.detail.quick.reconnect")),
+            new StepItem(StepKind.Verify, null, Text.Get("gui.step.quick.verify"), Text.Get("gui.step.detail.verify"))
+        ];
+        Items[0].State = StepState.Active;
+    }
+
+    public IReadOnlyList<StepItem> Items { get; }
+
+    public StepItem? Active => Items.FirstOrDefault(item => item.IsActive);
+
+    /// <summary>Moves to the step the reconnect usually is at after <paramref name="elapsed"/>.</summary>
+    public void Advance(TimeSpan elapsed)
+    {
+        var current = elapsed < SecondStepAt ? 0 : elapsed < ThirdStepAt ? 1 : 2;
+        for (var index = 0; index < Items.Count; index++)
+        {
+            Items[index].State = index < current ? StepState.Done
+                : index == current ? StepState.Active
+                : StepState.Pending;
+        }
+    }
+
+    public void Complete()
+    {
+        foreach (var item in Items)
+            item.State = StepState.Done;
+    }
+
+    /// <summary>The ring: it fills over the usual duration and waits just short of full.</summary>
+    public static double Progress(TimeSpan elapsed) => Math.Clamp(elapsed / TypicalDuration, 0, 0.95);
+}

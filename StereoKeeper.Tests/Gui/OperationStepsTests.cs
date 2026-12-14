@@ -20,7 +20,7 @@ public sealed class OperationStepsTests
             [StepKind.Stop, StepKind.Start, StepKind.Stop, StepKind.Start, StepKind.Verify],
             steps.Items.Select(item => item.Kind));
         Assert.Equal("Resetting call mode (1 of 2)", steps.Items[0].Title);
-        Assert.Equal("Starting headphone sound again (2 of 2)", steps.Items[3].Title);
+        Assert.Equal("Restarting headphone audio (2 of 2)", steps.Items[3].Title);
         Assert.Equal("Checking that stereo is back", steps.Items[4].Title);
         Assert.All(steps.Items, item => Assert.True(item.IsPending));
     }
@@ -49,9 +49,9 @@ public sealed class OperationStepsTests
         Assert.Equal(
             [StepKind.Prepare, StepKind.Disable, StepKind.Stop, StepKind.Disable, StepKind.Stop, StepKind.Verify],
             steps.Items.Select(item => item.Kind));
-        Assert.Equal("Remembering how it was", steps.Items[0].Title);
+        Assert.Equal("Saving current settings", steps.Items[0].Title);
         Assert.Equal("Blocking call mode (1 of 2)", steps.Items[1].Title);
-        Assert.Equal("Turning off the headphone microphone (2 of 2)", steps.Items[4].Title);
+        Assert.Equal("Turning off the headphone mic (2 of 2)", steps.Items[4].Title);
         Assert.Equal("Checking that stereo is back", steps.Items[5].Title);
     }
 
@@ -63,10 +63,10 @@ public sealed class OperationStepsTests
         Assert.Equal(
             [StepKind.Prepare, StepKind.Startup, StepKind.Start, StepKind.Startup, StepKind.Start, StepKind.Verify],
             steps.Items.Select(item => item.Kind));
-        Assert.Equal("Loading the saved settings", steps.Items[0].Title);
-        Assert.Equal("Allowing call mode again (1 of 2)", steps.Items[1].Title);
-        Assert.Equal("Turning the headphone microphone back on (1 of 2)", steps.Items[2].Title);
-        Assert.Equal("Checking that everything is back", steps.Items[5].Title);
+        Assert.Equal("Loading saved settings", steps.Items[0].Title);
+        Assert.Equal("Re-enabling call mode (1 of 2)", steps.Items[1].Title);
+        Assert.Equal("Turning the headphone mic back on (1 of 2)", steps.Items[2].Title);
+        Assert.Equal("Making sure everything’s back", steps.Items[5].Title);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class OperationStepsTests
             TimeSpan.FromSeconds(9));
 
         Assert.Same(steps.Items[0], steps.Active);
-        Assert.Equal("Windows is not responding. Safely forcing a restart…", steps.Items[0].Detail);
+        Assert.Equal("Windows isn’t responding. Safely forcing a restart…", steps.Items[0].Detail);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class OperationStepsTests
             [StepKind.Stop, StepKind.Startup, StepKind.Start, StepKind.Verify],
             steps.Items.Select(item => item.Kind));
         Assert.Same(steps.Items[1], steps.Active);
-        Assert.Equal("Allowing call mode again", steps.Items[1].Title);
+        Assert.Equal("Re-enabling call mode", steps.Items[1].Title);
     }
 
     [Fact]

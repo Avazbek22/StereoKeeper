@@ -56,6 +56,9 @@ public sealed class FlyoutViewModel : ObservableObject
 {
     private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(6);
 
+    /// <summary>A setting that does not apply right now.</summary>
+    private const double DimmedOpacity = 0.5;
+
     /// <summary>The same notification is not repeated sooner (an app opening and closing the microphone).</summary>
     private static readonly TimeSpan RepeatNotificationAfter = TimeSpan.FromMinutes(1);
 
@@ -64,6 +67,7 @@ public sealed class FlyoutViewModel : ObservableObject
     private readonly IGuiSettingsStore _settingsStore;
     private readonly IShell _shell;
     private readonly IDiagnosticsSource? _diagnostics;
+    private readonly IAutoStereo? _auto;
     private readonly GuiSettings _settings;
     private readonly SynchronizationContext? _ui;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -74,6 +78,13 @@ public sealed class FlyoutViewModel : ObservableObject
     private FlyoutPage _helpReturnPage;
     private FlyoutMode _mode;
     private OperationSteps? _steps;
+
+    /// <summary>The running or finished operation is the restore without administrator rights.</summary>
+    private bool _quick;
+    private QuickRestoreSteps? _quickSteps;
+    private QuickRestoreSteps? _autoSteps;
+    private string? _stateNotice;
+    private string? _autoReport;
     private ToggleReport? _report;
     private string? _failure;
     private TimeSpan _operationStart;
@@ -92,13 +103,15 @@ public sealed class FlyoutViewModel : ObservableObject
         IAutostart autostart,
         IGuiSettingsStore settingsStore,
         IShell shell,
-        IDiagnosticsSource? diagnostics = null)
+        IDiagnosticsSource? diagnostics = null,
+        IAutoStereo? autoStereo = null)
     {
         _runner = runner;
         _autostart = autostart;
         _settingsStore = settingsStore;
         _shell = shell;
         _diagnostics = diagnostics;
+        _auto = autoStereo;
         _settings = settingsStore.Load();
         _ui = SynchronizationContext.Current;
         _autostartEnabled = autostart.IsEnabled;
@@ -106,7 +119,10 @@ public sealed class FlyoutViewModel : ObservableObject
 
         PrimaryCommand = new RelayCommand(() => _ = _primaryAction?.Invoke());
         ToggleHardCommand = new RelayCommand(() => _ = ToggleHardAsync(), () => HardSwitchEnabled);
-        SoftResetCommand = new RelayCommand(() => _ = RunAsync(OperationKind.Soft), () => !IsBusy && _status.HasServices);
+        ToggleAutoCommand = new RelayCommand(ToggleAuto, () => AutoSwitchEnabled);
+        SoftResetCommand = new RelayCommand(
+            () => _ = RestoreStereoAsync(),
+            () => !IsBusy && !AutoRestoring && (_status.HasServices || CanRestoreQuietly));
         ShowSettingsCommand = new RelayCommand(() => Page = FlyoutPage.Settings);
         ShowHelpCommand = new RelayCommand(() =>
         {
@@ -117,6 +133,7 @@ public sealed class FlyoutViewModel : ObservableObject
         OpenSupportCommand = new RelayCommand(() => _shell.OpenUrl(AppInfo.SupportUrl));
         OpenSourceCommand = new RelayCommand(() => _shell.OpenUrl(GitHubUrl));
         OpenSoundSettingsCommand = new RelayCommand(_shell.OpenSoundRecordingSettings);
+        OpenBluetoothSettingsCommand = new RelayCommand(_shell.OpenBluetoothSettings);
         CopyReportCommand = new RelayCommand(() => _ = CopyReportAsync());
         CopyDiagnosticsCommand = new RelayCommand(
             () => _ = CopyDiagnosticsAsync(),
@@ -127,6 +144,18 @@ public sealed class FlyoutViewModel : ObservableObject
             if (parameter is LanguageOption option)
                 SetLanguage(option.Language);
         });
+
+        if (_auto is not null)
+        {
+            _auto.Enabled = _settings.AutoStereo ?? true;
+            _auto.Changed += (_, _) => OnAutoChanged();
+            _auto.Restored += (_, _) => OnAutoRestored();
+            _auto.Paused += (_, decision) => OnAutoPaused(decision);
+            _auto.HeadphonesNeedReconnecting += (_, _) => Notify(
+                Text.Get("gui.notify.micMissing.title"), Text.Get("gui.notify.micMissing.body"));
+            _auto.Unsupported += (_, _) => Notify(
+                Text.Get("gui.notify.unsupported.title"), Text.Get("gui.notify.unsupported.body"));
+        }
 
         Refresh();
     }
@@ -144,6 +173,7 @@ public sealed class FlyoutViewModel : ObservableObject
 
     public RelayCommand PrimaryCommand { get; }
     public RelayCommand ToggleHardCommand { get; }
+    public RelayCommand ToggleAutoCommand { get; }
     public RelayCommand SoftResetCommand { get; }
     public RelayCommand ShowSettingsCommand { get; }
     public RelayCommand ShowHelpCommand { get; }
@@ -151,6 +181,7 @@ public sealed class FlyoutViewModel : ObservableObject
     public RelayCommand OpenSupportCommand { get; }
     public RelayCommand OpenSourceCommand { get; }
     public RelayCommand OpenSoundSettingsCommand { get; }
+    public RelayCommand OpenBluetoothSettingsCommand { get; }
     public RelayCommand CopyReportCommand { get; }
     public RelayCommand CopyDiagnosticsCommand { get; }
     public RelayCommand QuitCommand { get; }
@@ -172,7 +203,9 @@ public sealed class FlyoutViewModel : ObservableObject
             if (SetProperty(ref _mode, value))
             {
                 ToggleHardCommand.NotifyCanExecuteChanged();
+                ToggleAutoCommand.NotifyCanExecuteChanged();
                 SoftResetCommand.NotifyCanExecuteChanged();
+                OnPropertyChanged(nameof(NeedsTicking));
             }
         }
     }
@@ -226,8 +259,8 @@ public sealed class FlyoutViewModel : ObservableObject
     public bool PrimaryIsMain { get; private set; }
     public bool PrimaryShowsShield { get; private set; }
 
-    public bool HasNotice => _notice is not null;
-    public string Notice => _notice ?? "";
+    public bool HasNotice => (_notice ?? _stateNotice) is not null;
+    public string Notice => _notice ?? _stateNotice ?? "";
 
     // ----- Hard mode switch -----
     public bool HardSwitchOn { get; private set; }
@@ -235,7 +268,34 @@ public sealed class FlyoutViewModel : ObservableObject
     /// <summary>Says whether Windows is changed right now and how to undo it.</summary>
     public string HardCaption { get; private set; } = "";
     public IBrush HardCaptionBrush { get; private set; } = Palette.Foreground(Tone.Muted);
-    public bool HardSwitchEnabled => !IsBusy && _status.HasServices && _status.Phase is not HeadsetPhase.Unavailable;
+    public bool HardSwitchEnabled => !IsBusy && !AutoRestoring && _status.HasServices && _status.Phase is not HeadsetPhase.Unavailable;
+
+    // ----- Automatic restore switch -----
+    public bool HasAutoSwitch => _auto is not null;
+    public bool AutoSwitchOn => _auto?.Enabled ?? false;
+
+    /// <summary>Not needed while Always stereo is on: there is no call mode to leave.</summary>
+    public bool AutoSwitchEnabled => _auto is not null && !IsBusy && !AutoRestoring && !_status.HardModeActive;
+
+    /// <summary>Dimmed while Always stereo makes it pointless; a busy panel only disables the switch.</summary>
+    public double AutoRowOpacity => _status.HardModeActive ? DimmedOpacity : 1;
+
+    public string AutoCaption { get; private set; } = "";
+    public IBrush AutoCaptionBrush { get; private set; } = Palette.Foreground(Tone.Muted);
+
+    /// <summary>The automatic restore is on and has something to do (Always stereo is off).</summary>
+    private bool AutoActive => _auto is { Enabled: true } && !_status.HardModeActive;
+
+    private AutoStereoSnapshot? AutoSnapshot => AutoActive ? _auto!.Snapshot : null;
+
+    private bool AutoRestoring => AutoSnapshot?.State == AutoStereoState.Restoring;
+
+    /// <summary>The restore without administrator rights is possible for these headphones.</summary>
+    private bool CanRestoreQuietly => _auto is { KnownUnsupported: false } && !_status.HardModeActive;
+
+    /// <summary>The panel shows a countdown or progress that moves by itself: tick it.</summary>
+    public bool NeedsTicking => Mode == FlyoutMode.Working ||
+                                AutoSnapshot?.State is AutoStereoState.Countdown or AutoStereoState.Restoring;
 
     // ----- Context card -----
     public ContextKind Context { get; private set; }
@@ -253,6 +313,10 @@ public sealed class FlyoutViewModel : ObservableObject
     public IReadOnlyList<AppItem> MicApps { get; private set; } = [];
     public bool HasMicApps => MicApps.Count > 0;
     public bool ShowDefaultMicrophone { get; private set; }
+
+    /// <summary>When stereo last came back automatically, at the bottom of the microphone card.</summary>
+    public bool HasLastRestored { get; private set; }
+    public string LastRestoredText { get; private set; } = "";
 
     public string InfoTitle { get; private set; } = "";
     public IBrush InfoTitleBrush { get; private set; } = Palette.Foreground(Tone.Amber);
@@ -291,6 +355,27 @@ public sealed class FlyoutViewModel : ObservableObject
             OnPropertyChanged();
         }
     }
+
+    public bool NotifyStereoRestored
+    {
+        get => _settings.NotifyStereoRestored;
+        set
+        {
+            if (_settings.NotifyStereoRestored == value)
+                return;
+
+            _settings.NotifyStereoRestored = value;
+            _settingsStore.Save(_settings);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>"Switched to mono" is not sent while stereo comes back by itself.</summary>
+    public bool NotifyCallAvailable => !AutoActive;
+
+    public double NotifyCallOpacity => NotifyCallAvailable ? 1 : DimmedOpacity;
+
+    public string NotifyCallCaption => Text.Get(NotifyCallAvailable ? "gui.settings.notifyCallDesc" : "gui.settings.notifyCallAuto");
 
     public bool NotifyMicrophone
     {
@@ -360,7 +445,7 @@ public sealed class FlyoutViewModel : ObservableObject
     /// <summary>Advances the working state (elapsed time, ring). Called by a UI timer while busy.</summary>
     public void Tick()
     {
-        if (Mode == FlyoutMode.Working)
+        if (NeedsTicking)
             Refresh();
     }
 
@@ -383,6 +468,110 @@ public sealed class FlyoutViewModel : ObservableObject
         LanguageChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>The "Restore stereo" button: without administrator rights when the headphones allow it.</summary>
+    private Task RestoreStereoAsync()
+        => CanRestoreQuietly ? RunQuickRestoreAsync() : RunOperationAsync(OperationKind.Soft);
+
+    private void ToggleAuto()
+    {
+        if (_auto is null || !AutoSwitchEnabled)
+            return;
+
+        _auto.Enabled = !_auto.Enabled;
+        _settings.AutoStereo = _auto.Enabled;
+        _settingsStore.Save(_settings);
+        Refresh();
+    }
+
+    private async Task RunQuickRestoreAsync()
+    {
+        if (IsBusy || _auto is null)
+            return;
+
+        _steps = null;
+        _quick = true;
+        _report = null;
+        _failure = null;
+        _copied = false;
+        ClearNotice();
+        _quickSteps = new QuickRestoreSteps();
+        ShowSteps(_quickSteps.Items);
+        _operationStart = _clock.Elapsed;
+        Mode = FlyoutMode.Working;
+        Refresh();
+
+        HandsFreeReconnectResult result;
+        try
+        {
+            result = await _auto.RestoreNowAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            result = new HandsFreeReconnectResult(HandsFreeReconnectStatus.Failed, [], TimeSpan.Zero, exception.Message);
+        }
+
+        switch (result.Status)
+        {
+            case HandsFreeReconnectStatus.Reconnected:
+                _quickSteps.Complete();
+
+                // With the automatic restore on, the panel simply shows the live status again.
+                Mode = AutoActive ? FlyoutMode.Live : FlyoutMode.Done;
+                break;
+
+            case HandsFreeReconnectStatus.NotSupported:
+            case HandsFreeReconnectStatus.NoHandsFree:
+                // These headphones need the old way: restarting the services, with permission.
+                _quick = false;
+                Mode = FlyoutMode.Live;
+                await RunOperationAsync(OperationKind.Soft).ConfigureAwait(true);
+                return;
+
+            default:
+                _failure = result.Error ?? Text.Get("service.unknownError");
+                Mode = FlyoutMode.Failed;
+                break;
+        }
+
+        Refresh();
+        StatusRefreshRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ShowSteps(IEnumerable<StepItem> items)
+    {
+        Steps.Clear();
+        foreach (var item in items)
+            Steps.Add(item);
+    }
+
+    private void OnAutoChanged()
+    {
+        ToggleHardCommand.NotifyCanExecuteChanged();
+        ToggleAutoCommand.NotifyCanExecuteChanged();
+        SoftResetCommand.NotifyCanExecuteChanged();
+        Refresh();
+    }
+
+    private void OnAutoRestored()
+    {
+        if (_settings.NotifyStereoRestored)
+            Notify(Text.Get("gui.notify.restored.title"), Text.Get("gui.notify.restored.body"));
+    }
+
+    private void OnAutoPaused(AutoStereoDecision decision)
+    {
+        if (decision.PauseReason == AutoStereoPauseReason.RestoreFailing)
+        {
+            Notify(Text.Get("gui.notify.autoFailing.title"), Text.Get("gui.notify.autoFailing.body"));
+            return;
+        }
+
+        var apps = decision.Apps?.ToList() ?? [];
+        Notify(Text.Get("gui.notify.autoPaused.title"), apps.Count == 0
+            ? Text.Get("gui.notify.autoPaused.bodyNone")
+            : FormatApps("gui.notify.autoPaused.body", "gui.notify.autoPaused.body.many", apps));
+    }
+
     private Task ToggleHardAsync()
         => RunOperationAsync(_status.HardModeActive ? OperationKind.Restore : OperationKind.Hard);
 
@@ -392,6 +581,7 @@ public sealed class FlyoutViewModel : ObservableObject
             return;
 
         _steps = new OperationSteps(operation, _status.Services);
+        _quick = false;
         _report = null;
         _failure = null;
         _copied = false;
@@ -483,7 +673,7 @@ public sealed class FlyoutViewModel : ObservableObject
 
     private async Task CopyReportAsync()
     {
-        var text = _report?.ToPrettyText() ?? _failure;
+        var text = _report?.ToPrettyText() ?? _failure ?? _autoReport;
         if (string.IsNullOrWhiteSpace(text))
             return;
 
@@ -594,7 +784,11 @@ public sealed class FlyoutViewModel : ObservableObject
         if (current.Phase == HeadsetPhase.CallMode &&
             previous.Phase is HeadsetPhase.Stereo or HeadsetPhase.NoHeadset)
         {
-            if (_settings.NotifyCallMode)
+            // Stereo comes back by itself: "switched to mono" would only be noise.
+            var autoHandlesIt = AutoActive && _auto!.Snapshot.State is not
+                (AutoStereoState.Paused or AutoStereoState.Unsupported or AutoStereoState.NeedsReconnecting);
+
+            if (_settings.NotifyCallMode && !autoHandlesIt)
             {
                 Notify(Text.Get("gui.notify.call.title"),
                     _settings.NotifyMicrophone && apps.Count > 0
@@ -684,6 +878,7 @@ public sealed class FlyoutViewModel : ObservableObject
         Title = view.Title;
         Description = view.Description;
 
+        _stateNotice = view.Notice;
         HasPrimary = view.Primary is not null;
         PrimaryText = view.Primary?.Text ?? "";
         PrimaryIsMain = view.Primary?.Main ?? false;
@@ -697,6 +892,8 @@ public sealed class FlyoutViewModel : ObservableObject
         };
         HardCaption = Text.Get(HardSwitchOn ? "gui.hardCard.on" : "gui.hardCard.off");
         HardCaptionBrush = Palette.Foreground(HardSwitchOn ? Tone.Amber : Tone.Muted);
+        (AutoCaption, var autoTone) = AutoCaptionFor(status);
+        AutoCaptionBrush = Palette.Foreground(autoTone);
 
         // Keep the same list objects when nothing changed, so the item views are not rebuilt.
         var previousApps = MicApps;
@@ -714,13 +911,26 @@ public sealed class FlyoutViewModel : ObservableObject
     {
         MicApps = [];
         ShowDefaultMicrophone = false;
+        HasLastRestored = false;
         MicDescription = "";
         InfoLines = [];
         CanCopyReport = false;
+        _autoReport = null;
 
-        if (Mode is FlyoutMode.AwaitingPermission or FlyoutMode.Working)
+        if (Mode is FlyoutMode.AwaitingPermission or FlyoutMode.Working || view.ShowsSteps)
         {
             Context = ContextKind.Steps;
+            return;
+        }
+
+        if (view.Info is { } info)
+        {
+            Context = ContextKind.Info;
+            InfoTitle = Text.Get(info.TitleKey);
+            InfoTitleBrush = Palette.Foreground(info.Tone);
+            InfoLines = info.Lines;
+            _autoReport = info.Report;
+            CanCopyReport = info.Report is not null;
             return;
         }
 
@@ -746,8 +956,13 @@ public sealed class FlyoutViewModel : ObservableObject
             return;
         }
 
-        _ = view;
         var microphone = status.Microphone;
+        if (AutoSnapshot?.LastRestored is { } restored)
+        {
+            HasLastRestored = true;
+            LastRestoredText = Text.Format("gui.auto.lastRestored", Time(restored));
+        }
+
         MicIcon = Icons.Mic;
         MicIconBrush = Palette.Foreground(Tone.Light);
 
@@ -779,7 +994,9 @@ public sealed class FlyoutViewModel : ObservableObject
                 MicIconBrush = Palette.Foreground(Tone.Red);
                 SetMicStatus("gui.mic.busy", Tone.Red);
                 MicApps = microphone.BluetoothApps.Take(3).Select(app => new AppItem(app.Name)).ToList();
-                MicDescription = FormatApps("gui.mic.busy.hint", "gui.mic.busy.hint.many", AppNames(microphone.BluetoothApps));
+                MicDescription = AutoSnapshot?.State == AutoStereoState.Waiting
+                    ? FormatApps("gui.mic.busy.hintAuto", "gui.mic.busy.hintAuto.many", AppNames(microphone.BluetoothApps))
+                    : FormatApps("gui.mic.busy.hint", "gui.mic.busy.hint.many", AppNames(microphone.BluetoothApps));
                 break;
 
             case MicrophoneVerdict.Idle:
@@ -822,6 +1039,7 @@ public sealed class FlyoutViewModel : ObservableObject
         {
             FlyoutMode.AwaitingPermission or FlyoutMode.Working => ((Tone?)Tone.Red, "gui.tooltip.working"),
             FlyoutMode.RebootRequired => (Tone.Amber, "gui.tooltip.reboot"),
+            _ when AutoRestoring => (Tone.Red, "gui.tooltip.working"),
             _ => status.Phase switch
             {
                 HeadsetPhase.Stereo => (Tone.Green, "gui.tooltip.stereo"),
@@ -847,6 +1065,9 @@ public sealed class FlyoutViewModel : ObservableObject
 
     private sealed record PrimaryButton(string Text, bool Main, bool Shield, Func<Task> Action);
 
+    /// <summary>The "what happened" card instead of the microphone; <paramref name="Report"/> enables copying.</summary>
+    private sealed record InfoCard(string TitleKey, Tone Tone, IReadOnlyList<string> Lines, string? Report);
+
     private sealed record StateView(
         string? Chip,
         Tone ChipTone,
@@ -856,30 +1077,61 @@ public sealed class FlyoutViewModel : ObservableObject
         string Center,
         string Title,
         string Description,
-        PrimaryButton? Primary);
+        PrimaryButton? Primary,
+        string? Notice = null,
+        InfoCard? Info = null,
+        bool ShowsSteps = false);
 
-    private PrimaryButton SoftButton(bool main) => new(
-        Text.Get(main ? "gui.action.fix" : "gui.action.restart"),
+    /// <summary>"Restore stereo": without permission when the headphones allow it, otherwise the old restart.</summary>
+    private PrimaryButton FixButton() => CanRestoreQuietly
+        ? new PrimaryButton(Text.Get("gui.action.fix"), Main: true, Shield: false, RunQuickRestoreAsync)
+        : new PrimaryButton(Text.Get("gui.action.fix"), Main: true, Shield: true, () => RunOperationAsync(OperationKind.Soft));
+
+    /// <summary>Restarts the headphone services; Windows asks for permission.</summary>
+    private PrimaryButton RestartButton(bool main) => new(
+        Text.Get("gui.action.restart"),
         main,
         Shield: true,
         () => RunOperationAsync(OperationKind.Soft));
 
     private StateView LiveView(LiveStatus status)
     {
+        if (!AutoRestoring)
+            _autoSteps = null;
+
+        if (AutoSnapshot is { } auto && status.Phase is not (HeadsetPhase.Hard or HeadsetPhase.Loading))
+        {
+            if (auto.State == AutoStereoState.Restoring)
+                return AutoRestoringView(auto);
+
+            if (auto.State == AutoStereoState.NeedsReconnecting && status.Phase != HeadsetPhase.CallMode)
+                return MicrophoneMissingView(auto);
+
+            if (status.Phase == HeadsetPhase.CallMode)
+                return AutoCallView(status, auto);
+
+            // The microphone is free, but the headphones are still in call mode until the restore:
+            // the countdown and a failing restore are shown instead of "Sound is good".
+            if (status.Phase == HeadsetPhase.Stereo &&
+                (auto.State == AutoStereoState.Countdown ||
+                 auto.State == AutoStereoState.Paused && auto.PauseReason == AutoStereoPauseReason.RestoreFailing))
+                return AutoCallView(status, auto);
+        }
+
         switch (status.Phase)
         {
             case HeadsetPhase.Stereo:
                 return new StateView(
                     Text.Get("gui.chip.stereo"), Tone.Green, Tone.Green, 1, Icons.Check, "",
                     Text.Get("gui.stereo.title"), Text.Get("gui.stereo.desc"),
-                    SoftButton(main: false));
+                    RestartButton(main: false));
 
             case HeadsetPhase.CallMode:
                 return new StateView(
                     Text.Get("gui.chip.call"), Tone.Red, Tone.Red, 1, Icons.Mic, "",
                     Text.Get("gui.call.title"),
-                    FormatApps("gui.call.desc", "gui.call.desc.many", AppNames(status)),
-                    SoftButton(main: true));
+                    CallDescription(status),
+                    FixButton());
 
             case HeadsetPhase.Hard:
                 return new StateView(
@@ -891,7 +1143,7 @@ public sealed class FlyoutViewModel : ObservableObject
                 return new StateView(
                     Text.Get("gui.chip.hung"), Tone.Amber, Tone.Amber, 1, Icons.Alert, "",
                     Text.Get("gui.hung.title"), Text.Get("gui.hung.desc"),
-                    SoftButton(main: true));
+                    RestartButton(main: true));
 
             case HeadsetPhase.ServicesMissing:
                 // Nothing is wrong: without call mode the sound simply stays in stereo.
@@ -917,11 +1169,151 @@ public sealed class FlyoutViewModel : ObservableObject
                 return new StateView(
                     null, Tone.Muted, Tone.Muted, 0, Icons.Bluetooth, "",
                     Text.Get("gui.none.title"), Text.Get("gui.none.desc"),
-                    SoftButton(main: false));
+                    RestartButton(main: false));
         }
     }
 
-    private string OperationTitle() => Text.Get(_steps?.Operation switch
+    private static string CallDescription(LiveStatus status)
+    {
+        var apps = AppNames(status);
+        return apps.Count == 0
+            ? Text.Get("gui.call.descNone")
+            : FormatApps("gui.call.desc", "gui.call.desc.many", apps);
+    }
+
+    /// <summary>Call mode while the automatic restore is on: what it is doing about it.</summary>
+    private StateView AutoCallView(LiveStatus status, AutoStereoSnapshot auto)
+    {
+        var apps = AppNames(status);
+        StateView Call(string description, PrimaryButton? button, string? notice = null) => new(
+            Text.Get("gui.chip.call"), Tone.Red, Tone.Red, 1, Icons.Mic, "",
+            Text.Get("gui.call.title"), description, button, notice);
+
+        switch (auto.State)
+        {
+            case AutoStereoState.Waiting:
+                // No button: it would cut the recording, and the app would switch call mode right back on.
+                return Call(apps.Count == 0
+                    ? Text.Get("gui.call.descAutoNone")
+                    : FormatApps("gui.call.descAuto", "gui.call.descAuto.many", apps), null);
+
+            case AutoStereoState.Countdown:
+            {
+                var left = (auto.Until ?? DateTime.UtcNow) - DateTime.UtcNow;
+                if (left < TimeSpan.Zero)
+                    left = TimeSpan.Zero;
+                var seconds = Math.Max(1, (int)Math.Ceiling(left.TotalSeconds));
+                return new StateView(
+                    Text.Get("gui.chip.call"), Tone.Red, Tone.Red, Math.Clamp(left / CountdownLength, 0, 1), null,
+                    Text.Format("gui.ring.seconds", seconds),
+                    Text.Get("gui.auto.countdown.title"), Text.Format("gui.auto.countdown.desc", seconds),
+                    null);
+            }
+
+            case AutoStereoState.Paused when auto.PauseReason == AutoStereoPauseReason.RestoreFailing:
+                return new StateView(
+                    Text.Get("gui.chip.error"), Tone.Red, Tone.Red, 1, Icons.Pause, "",
+                    Text.Get("gui.auto.failing.title"),
+                    Text.Format("gui.auto.failing.desc", Time(auto.Until)),
+                    RestartButton(main: true),
+                    Info: new InfoCard(
+                        "gui.failed.what", Tone.Red,
+                        [Text.Get("gui.auto.failing.info"), Text.Get("gui.auto.failing.next")],
+                        auto.LastError ?? Text.Get("gui.auto.failing.info")));
+
+            case AutoStereoState.Paused:
+            {
+                var taken = auto.Apps.ToList();
+                return Call(
+                    taken.Count == 0
+                        ? Text.Format("gui.auto.retake.descNone", Time(auto.Until))
+                        : Text.Format(taken.Count == 1 ? "gui.auto.retake.desc" : "gui.auto.retake.desc.many", List(taken), Time(auto.Until)),
+                    FixButton(),
+                    taken.Count == 0
+                        ? Text.Get("gui.auto.retake.noticeNone")
+                        : FormatApps("gui.auto.retake.notice", "gui.auto.retake.notice.many", taken));
+            }
+
+            case AutoStereoState.Unsupported:
+                return Call(Text.Get("gui.call.descUnsupported"), FixButton());
+
+            default:
+                // On, but it saw no app release the microphone (for example, call mode was on before
+                // it was turned on): the button does it.
+                return Call(CallDescription(status), FixButton());
+        }
+    }
+
+    /// <summary>The automatic restore is running: the same look as the button's restore.</summary>
+    private StateView AutoRestoringView(AutoStereoSnapshot auto)
+    {
+        var elapsed = DateTime.UtcNow - (auto.Since ?? DateTime.UtcNow);
+        if (_autoSteps is null)
+        {
+            _autoSteps = new QuickRestoreSteps();
+            if (Mode == FlyoutMode.Live)
+                ShowSteps(_autoSteps.Items);
+        }
+
+        _autoSteps.Advance(elapsed);
+        return new StateView(
+            Text.Get("gui.chip.working"), Tone.Red, Tone.Red, QuickRestoreSteps.Progress(elapsed), null, Seconds(elapsed),
+            Text.Get("gui.working.soft"), Text.Get("gui.working.quick"),
+            null,
+            ShowsSteps: true);
+    }
+
+    private StateView MicrophoneMissingView(AutoStereoSnapshot auto) => new(
+        Text.Get("gui.chip.noMic"), Tone.Red, Tone.Red, 1, Icons.MicOff, "",
+        Text.Get("gui.auto.micMissing.title"), Text.Get("gui.auto.micMissing.desc"),
+        new PrimaryButton(Text.Get("gui.action.bluetoothSettings"), Main: true, Shield: false, () =>
+        {
+            _shell.OpenBluetoothSettings();
+            return Task.CompletedTask;
+        }),
+        Info: new InfoCard(
+            "gui.reboot.what", Tone.Red,
+            [Text.Get("gui.auto.micMissing.info"), Text.Get("gui.auto.micMissing.fix")],
+            auto.LastError ?? Text.Get("gui.auto.micMissing.info")));
+
+    private (string Text, Tone Tone) AutoCaptionFor(LiveStatus status)
+    {
+        if (_auto is null)
+            return ("", Tone.Muted);
+
+        if (status.HardModeActive)
+            return (Text.Get("gui.autoCard.hardOn"), Tone.Muted);
+
+        if (!_auto.Enabled)
+            return (Text.Get("gui.autoCard.off"), Tone.Muted);
+
+        var auto = _auto.Snapshot;
+        return auto.State switch
+        {
+            AutoStereoState.Waiting => (auto.Apps.Count == 0
+                ? Text.Get("gui.autoCard.waitingNone")
+                : Text.Format(auto.Apps.Count == 1 ? "gui.autoCard.waiting" : "gui.autoCard.waiting.many", List(auto.Apps.ToList())), Tone.Amber),
+            AutoStereoState.Countdown or AutoStereoState.Restoring => (Text.Get("gui.autoCard.restoring"), Tone.Amber),
+            AutoStereoState.Paused => (Text.Format("gui.autoCard.paused", Time(auto.Until)),
+                auto.PauseReason == AutoStereoPauseReason.RestoreFailing ? Tone.Red : Tone.Amber),
+            AutoStereoState.Unsupported => (Text.Get("gui.autoCard.unsupported"), Tone.Amber),
+            _ => (Text.Get("gui.autoCard.on"), Tone.Muted)
+        };
+    }
+
+    /// <summary>How long the automatic restore waits after the microphone is released.</summary>
+    private static readonly TimeSpan CountdownLength = new AutoStereoPolicy().Grace;
+
+    /// <summary>A clock time in the panel's language, for example "14:52" or "2:52 PM".</summary>
+    private static string Time(DateTime? utc)
+        => (utc ?? DateTime.UtcNow).ToLocalTime().ToString("t", Text.CurrentLanguageDefinition.Culture);
+
+    private static string List(List<string> apps)
+        => apps.Count <= 1
+            ? apps.FirstOrDefault() ?? ""
+            : Text.Format("gui.list.last", string.Join(", ", apps.Take(apps.Count - 1)), apps[^1]);
+
+    private string OperationTitle() => Text.Get(_quick ? "gui.working.soft" : _steps?.Operation switch
     {
         OperationKind.Hard => "gui.working.hard",
         OperationKind.Restore => "gui.working.restore",
@@ -936,6 +1328,15 @@ public sealed class FlyoutViewModel : ObservableObject
     private StateView WorkingView(TimeSpan now)
     {
         var elapsed = now - _operationStart;
+        if (_quick && _quickSteps is { } quick)
+        {
+            quick.Advance(elapsed);
+            return new StateView(
+                Text.Get("gui.chip.working"), Tone.Red, Tone.Red, QuickRestoreSteps.Progress(elapsed), null, Seconds(elapsed),
+                OperationTitle(), Text.Get("gui.working.quickManual"),
+                null);
+        }
+
         var progress = _steps?.EstimateProgress(now) ?? 0;
         return new StateView(
             Text.Get("gui.chip.working"), Tone.Red, Tone.Red, progress, null, Seconds(elapsed),
@@ -946,7 +1347,7 @@ public sealed class FlyoutViewModel : ObservableObject
 
     private StateView DoneView()
     {
-        var restore = _steps?.Operation == OperationKind.Restore;
+        var restore = !_quick && _steps?.Operation == OperationKind.Restore;
         var stillMono = !restore && _status.Phase == HeadsetPhase.CallMode;
         var title = restore ? "gui.done.restore.title"
             : stillMono ? "gui.done.soft.busyTitle"
@@ -955,7 +1356,7 @@ public sealed class FlyoutViewModel : ObservableObject
             ? Text.Get("gui.done.restore.desc")
             : stillMono
                 ? FormatApps("gui.done.soft.micBusy", "gui.done.soft.micBusy.many", AppNames(_status))
-                : Text.Get("gui.done.soft.desc");
+                : Text.Get(_quick ? "gui.done.quick.desc" : "gui.done.soft.desc");
 
         // The restart ran, but an app took the microphone again: no green tick for a mono result.
         var tone = stillMono ? Tone.Amber : Tone.Green;
@@ -979,6 +1380,16 @@ public sealed class FlyoutViewModel : ObservableObject
 
     private StateView FailedView()
     {
+        if (_quick)
+        {
+            // The restore without permission did not work: offer the old restart, which asks for it.
+            return new StateView(
+                Text.Get("gui.chip.error"), Tone.Red, Tone.Red, 1, Icons.Alert, "",
+                Text.Get("gui.failed.soft"),
+                Text.Get("gui.failed.quick"),
+                RestartButton(main: true));
+        }
+
         var titleKey = _steps?.Operation switch
         {
             OperationKind.Hard => "gui.failed.hard",
