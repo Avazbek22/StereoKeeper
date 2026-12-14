@@ -189,6 +189,9 @@ internal partial interface IMMDeviceEnumerator
 
     [PreserveSig]
     int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr endpoint);
+
+    [PreserveSig]
+    int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IntPtr device);
 }
 
 [GeneratedComInterface]
@@ -214,6 +217,9 @@ internal partial interface IMMDevice
 
     [PreserveSig]
     int GetId(out IntPtr id);
+
+    [PreserveSig]
+    int GetState(out uint state);
 }
 
 [GeneratedComInterface]
