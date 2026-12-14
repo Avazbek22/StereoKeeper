@@ -9,6 +9,12 @@ public sealed class HandsFreeReconnectorTests
     // A sideband (Intel Smart Sound) Hands-Free filter: a different driver, the same requests.
     private static readonly HandsFreeLink FreeBuds = new("{2}.\\\\?\\intelaudio#freebuds", "mic-freebuds", "Headset (FreeBuds Pro 4)");
 
+    private static readonly HandsFreeLink WalkerStereo = Walker with
+    {
+        StereoEndpointId = "stereo-walker",
+        StereoFilterId = "{2}.\\\\?\\bthenum#walker-a2dp"
+    };
+
     private readonly FakeLinks _links = new();
     private TimeSpan _now;
 
@@ -213,6 +219,64 @@ public sealed class HandsFreeReconnectorTests
     }
 
     [Fact]
+    public void StereoThatDropsTogetherWithHandsFreeIsReconnected()
+    {
+        _links.Add(WalkerStereo);
+        _links.DropStereoWithHandsFree = true;
+
+        var result = Reconnector().Reconnect();
+
+        Assert.Equal(HandsFreeReconnectStatus.Reconnected, result.Status);
+        Assert.Equal(["Disconnect walker", "Reconnect walker", "Stereo walker"], _links.Requests);
+        Assert.True(_links.IsStereoActive(WalkerStereo));
+    }
+
+    [Fact]
+    public void StereoThatReturnsByItselfGetsNoRequest()
+    {
+        _links.Add(WalkerStereo);
+        _links.DropStereoWithHandsFree = true;
+        _links.StereoReturnsWithHandsFree = true;
+
+        var result = Reconnector().Reconnect();
+
+        Assert.Equal(HandsFreeReconnectStatus.Reconnected, result.Status);
+        Assert.Equal(["Disconnect walker", "Reconnect walker"], _links.Requests);
+    }
+
+    [Fact]
+    public void StereoThatDoesNotReturnIsReportedAndAskedForAgainLater()
+    {
+        _links.Add(WalkerStereo);
+        _links.DropStereoWithHandsFree = true;
+        _links.IgnoreStereoReconnects = 3;
+        var reconnector = Reconnector();
+
+        var result = reconnector.Reconnect();
+
+        Assert.Equal(HandsFreeReconnectStatus.Failed, result.Status);
+        Assert.Contains("stereo", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(reconnector.HasMissingMicrophones);
+
+        _links.Requests.Clear();
+        Assert.Equal(HandsFreeReconnectStatus.Reconnected, reconnector.ReconnectMissing().Status);
+        Assert.Equal(["Stereo walker"], _links.Requests);
+        Assert.False(reconnector.HasMissingMicrophones);
+    }
+
+    [Fact]
+    public void StereoThatWasNotPlayingBeforeIsLeftAlone()
+    {
+        _links.Add(WalkerStereo);
+        _links.StopStereo(WalkerStereo);
+
+        var result = Reconnector().Reconnect();
+
+        Assert.Equal(HandsFreeReconnectStatus.Reconnected, result.Status);
+        Assert.DoesNotContain(_links.Requests, request => request.StartsWith("Stereo", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ANewRestoreForgetsAMicrophoneThatIsBack()
     {
         _links.Add(Walker);
@@ -259,6 +323,8 @@ public sealed class HandsFreeReconnectorTests
         {
             _links.Add(link);
             _active.Add(link);
+            if (link.StereoEndpointId is not null)
+                _stereo.Add(link);
         }
 
         /// <summary>The microphone comes back without a request, as after turning the headphones off and on.</summary>
@@ -279,7 +345,10 @@ public sealed class HandsFreeReconnectorTests
                     return new HandsFreeRequestResult(HandsFreeRequestStatus.Failed, "failed");
 
                 if (!IgnoreDisconnect)
+                {
                     _active.Remove(link);
+                    OnDisconnected(link);
+                }
             }
             else if (link == ThrowOnReconnectOf)
             {
@@ -303,6 +372,53 @@ public sealed class HandsFreeReconnectorTests
                 throw new InvalidOperationException("Windows Audio failed.");
 
             return _active.Contains(link);
+        }
+
+        /// <summary>The headset drops stereo together with Hands-Free.</summary>
+        public bool DropStereoWithHandsFree { get; set; }
+
+        /// <summary>Dropped stereo comes back by itself once Hands-Free is reconnected.</summary>
+        public bool StereoReturnsWithHandsFree { get; set; }
+
+        public int IgnoreStereoReconnects { get; set; }
+
+        public void StopStereo(HandsFreeLink link) => _stereo.Remove(link);
+
+        public bool IsStereoActive(HandsFreeLink link)
+        {
+            if (link.StereoEndpointId is null)
+                return false;
+
+            // Stereo that dropped with Hands-Free may return once the microphone is back.
+            if (StereoReturnsWithHandsFree && _droppedStereo.Contains(link) && _active.Contains(link))
+            {
+                _droppedStereo.Remove(link);
+                _stereo.Add(link);
+            }
+
+            return _stereo.Contains(link);
+        }
+
+        public HandsFreeRequestResult ReconnectStereo(HandsFreeLink link)
+        {
+            Requests.Add($"Stereo {link.FilterId[(link.FilterId.IndexOf('#', StringComparison.Ordinal) + 1)..]}");
+            if (_ignoredStereoReconnects++ >= IgnoreStereoReconnects)
+            {
+                _droppedStereo.Remove(link);
+                _stereo.Add(link);
+            }
+
+            return HandsFreeRequestResult.Sent;
+        }
+
+        private readonly HashSet<HandsFreeLink> _stereo = [];
+        private readonly HashSet<HandsFreeLink> _droppedStereo = [];
+        private int _ignoredStereoReconnects;
+
+        private void OnDisconnected(HandsFreeLink link)
+        {
+            if (DropStereoWithHandsFree && _stereo.Remove(link))
+                _droppedStereo.Add(link);
         }
     }
 }
