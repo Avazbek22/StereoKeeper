@@ -262,6 +262,23 @@ public sealed class AutoStereoPolicyTests
     }
 
     [Fact]
+    public void ARecordingSeenOnlyThroughAnEventStartsTheGracePeriod()
+    {
+        Assert.Equal(AutoStereoAction.None, _policy.Observe(_now, Idle(), hardModeActive: false, usedSinceLastCheck: true).Action);
+        Assert.Equal(AutoStereoAction.None, Step(Idle(), seconds: 3).Action);
+        Assert.Equal(AutoStereoAction.Restore, Step(Idle(), seconds: 1).Action);
+    }
+
+    [Fact]
+    public void ARecordingEventWithoutAHeadsetMicrophoneIsIgnored()
+    {
+        _policy.Observe(_now, NoMicrophone(), hardModeActive: false, usedSinceLastCheck: true);
+        _policy.Observe(_now, null, hardModeActive: false, usedSinceLastCheck: true);
+
+        Assert.Equal(AutoStereoAction.None, Step(Idle(), seconds: 10).Action);
+    }
+
+    [Fact]
     public void FrequentChecksAreWantedOnlyBetweenAMicrophoneUseAndTheRestore()
     {
         Assert.False(_policy.WantsFrequentChecks);

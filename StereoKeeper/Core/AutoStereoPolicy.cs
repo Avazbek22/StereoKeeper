@@ -96,7 +96,11 @@ public sealed class AutoStereoPolicy
     /// <param name="now">The current time (UTC).</param>
     /// <param name="microphone">The latest microphone diagnosis, or <c>null</c> when unknown.</param>
     /// <param name="hardModeActive">Always stereo is on: there is no Hands-Free to leave.</param>
-    public AutoStereoDecision Observe(DateTime now, MicrophoneDiagnosis? microphone, bool hardModeActive)
+    /// <param name="usedSinceLastCheck">
+    /// An app recorded from the headset microphone since the previous check, even if it is free now
+    /// (<see cref="IMicrophoneActivity"/>): treated as a use that just ended.
+    /// </param>
+    public AutoStereoDecision Observe(DateTime now, MicrophoneDiagnosis? microphone, bool hardModeActive, bool usedSinceLastCheck = false)
     {
         // Our own restore removes and re-adds the headset microphone; those checks mean nothing.
         if (_restoring)
@@ -112,6 +116,9 @@ public sealed class AutoStereoPolicy
         switch (verdict)
         {
             case MicrophoneVerdict.InUse:
+            case MicrophoneVerdict.Idle when usedSinceLastCheck:
+                // A short recording between two checks counts like one seen in progress: the
+                // grace period starts now.
                 OnInUse(now, microphone!);
                 break;
 
@@ -211,7 +218,10 @@ public sealed class AutoStereoPolicy
     {
         _microphoneWasUsed = true;
         _releasedAt = null;
-        _lastApps = microphone.BluetoothApps.Select(app => app.Name).ToList();
+
+        // A use noticed only through an event names no app; keep the last known names then.
+        if (microphone.BluetoothApps.Count > 0)
+            _lastApps = microphone.BluetoothApps.Select(app => app.Name).ToList();
 
         if (_retakeCounted || _lastRestoreAt is not { } restoredAt || now - restoredAt > QuickRetake)
             return;

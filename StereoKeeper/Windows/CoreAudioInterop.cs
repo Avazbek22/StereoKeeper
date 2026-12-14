@@ -297,6 +297,48 @@ internal partial interface IAudioSessionManager2
     // IAudioSessionManager2
     [PreserveSig]
     int GetSessionEnumerator(out IntPtr sessionEnumerator);
+
+    [PreserveSig]
+    int RegisterSessionNotification(IntPtr sessionNotification);
+
+    [PreserveSig]
+    int UnregisterSessionNotification(IntPtr sessionNotification);
+}
+
+/// <summary>Callback: an app created a new audio session on the endpoint.</summary>
+[GeneratedComInterface]
+[Guid("641DD20B-4D41-49CC-ABA3-174B9477BB08")]
+internal partial interface IAudioSessionNotification
+{
+    [PreserveSig]
+    int OnSessionCreated(IntPtr newSession);
+}
+
+/// <summary>Callback: a change of one audio session. Only the state and disconnection matter here.</summary>
+[GeneratedComInterface]
+[Guid("24918ACC-64B3-37C1-8CA9-74A66E9957A8")]
+internal partial interface IAudioSessionEvents
+{
+    [PreserveSig]
+    int OnDisplayNameChanged(IntPtr newDisplayName, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnIconPathChanged(IntPtr newIconPath, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnSimpleVolumeChanged(float newVolume, int newMute, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnChannelVolumeChanged(uint channelCount, IntPtr newChannelVolumes, uint changedChannel, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnGroupingParamChanged(IntPtr newGroupingParam, IntPtr eventContext);
+
+    [PreserveSig]
+    int OnStateChanged(int newState);
+
+    [PreserveSig]
+    int OnSessionDisconnected(int disconnectReason);
 }
 
 [GeneratedComInterface]

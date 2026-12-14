@@ -5,16 +5,19 @@ using Xunit;
 
 namespace StereoKeeper.Tests.Gui;
 
-public sealed class AutoStereoControllerTests
+public sealed class AutoStereoControllerTests : IDisposable
 {
     private static readonly CaptureDevice Headset = new("headset", "Headset (WALKER WBT-93)", true, true, true);
     private static readonly ServiceSnapshot Running = new("BTAGService", "Bluetooth Audio Gateway (HFP)", true, true, ServiceRunState.Running, ServiceStartType.Manual, 3, null);
     private static readonly ServiceSnapshot Disabled = Running with { StartType = ServiceStartType.Disabled, RunState = ServiceRunState.Stopped, NativeStartValue = 4 };
 
     private readonly FakeReconnector _reconnector = new();
+    private readonly FakeActivity _activity = new();
     private readonly List<string> _log = [];
     private DateTime _now = new(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
     private bool _busy;
+
+    public void Dispose() => _activity.Dispose();
 
     [Fact]
     public async Task TheModeIsOffUntilEnabled()
@@ -162,7 +165,7 @@ public sealed class AutoStereoControllerTests
         var controller = Controller();
         _reconnector.LeaveMissing = true;
         var reports = 0;
-        controller.MicrophoneNotBack += (_, _) => reports++;
+        controller.HeadphonesNeedReconnecting += (_, _) => reports++;
 
         await ReleaseAfterUse(controller);
         await Check(controller, NoMicrophone(), seconds: 31);
@@ -197,6 +200,86 @@ public sealed class AutoStereoControllerTests
         Assert.False(_reconnector.HasMissingMicrophones);
     }
 
+    [Fact]
+    public async Task ARecordingBetweenTwoChecksStillBringsBackStereo()
+    {
+        var controller = Controller();
+        await Check(controller, Idle(), seconds: 1);
+
+        // Voice typing recorded for a second between two checks; no check saw it in use.
+        _activity.Record();
+        await Check(controller, Idle(), seconds: 3);
+        Assert.Equal(0, _reconnector.Calls);
+
+        await Check(controller, Idle(), seconds: 4);
+        Assert.Equal(1, _reconnector.Calls);
+    }
+
+    [Fact]
+    public async Task ActivityCausedByTheReconnectItselfIsIgnored()
+    {
+        var controller = Controller();
+        _reconnector.OnReconnect = _activity.Record;
+
+        await ReleaseAfterUse(controller);
+        Assert.Equal(1, _activity.Resets);
+
+        await Check(controller, Idle(), seconds: 1);
+        await Check(controller, Idle(), seconds: 10);
+        Assert.Equal(1, _reconnector.Calls);
+    }
+
+    [Fact]
+    public async Task OnlyTheHeadsetMicrophonesAreWatchedAndOnlyWhileTheModeIsOn()
+    {
+        var controller = Controller();
+
+        await Check(controller, Idle(), seconds: 1);
+        Assert.Equal([Headset.Id], _activity.Watched);
+
+        controller.Enabled = false;
+        Assert.Empty(_activity.Watched);
+    }
+
+    [Fact]
+    public async Task HeadphonesTheModeCannotHelpAreReportedOnce()
+    {
+        var controller = Controller();
+        _reconnector.Status = HandsFreeReconnectStatus.NoHandsFree;
+        var reports = 0;
+        controller.Unsupported += (_, _) => reports++;
+
+        await ReleaseAfterUse(controller);
+        await ReleaseAfterUse(controller);
+
+        Assert.Equal(2, _reconnector.Calls);
+        Assert.Equal(1, reports);
+    }
+
+    [Fact]
+    public async Task AReconnectThatNeverReturnsIsLoggedOnceAndBlocksNothingElse()
+    {
+        var controller = Controller();
+        using var gate = new ManualResetEventSlim(false);
+        _reconnector.Gate = gate;
+
+        Feed(controller, InUse(), seconds: 1);
+        Feed(controller, Idle(), seconds: 1);
+        Feed(controller, Idle(), seconds: 5);
+        var restore = controller.CurrentRestore!;
+
+        Feed(controller, Idle(), seconds: 60);
+        Assert.DoesNotContain(_log, line => line.Contains("over 2 minutes", StringComparison.Ordinal));
+
+        Feed(controller, Idle(), seconds: 61);
+        Feed(controller, Idle(), seconds: 30);
+        Assert.Single(_log, line => line.Contains("over 2 minutes", StringComparison.Ordinal));
+
+        gate.Set();
+        await restore;
+        Assert.Equal(1, _reconnector.Calls);
+    }
+
     private void Feed(AutoStereoController controller, MicrophoneDiagnosis microphone, double seconds)
     {
         _now += TimeSpan.FromSeconds(seconds);
@@ -205,7 +288,7 @@ public sealed class AutoStereoControllerTests
 
     private AutoStereoController Controller(bool enabled = true)
     {
-        var controller = new AutoStereoController(new AutoStereoPolicy(), _reconnector, () => _now, () => _busy, _log.Add);
+        var controller = new AutoStereoController(new AutoStereoPolicy(), _reconnector, _activity, () => _now, () => _busy, _log.Add);
         if (enabled)
         {
             controller.Enabled = true;
@@ -239,6 +322,33 @@ public sealed class AutoStereoControllerTests
     private static MicrophoneDiagnosis NoMicrophone()
         => new(MicrophoneVerdict.NoBluetoothMicrophone, [], [], [], null);
 
+    private sealed class FakeActivity : IMicrophoneActivity
+    {
+        private int _active;
+
+        public event EventHandler? Changed
+        {
+            add { }
+            remove { }
+        }
+
+        public List<string> Watched { get; private set; } = [];
+        public int Resets { get; private set; }
+
+        /// <summary>An app records for a moment (any thread).</summary>
+        public void Record() => Interlocked.Exchange(ref _active, 1);
+
+        public void Watch(IReadOnlyCollection<string> endpointIds) => Watched = [.. endpointIds];
+
+        public bool TakeActivity() => Interlocked.Exchange(ref _active, 0) != 0;
+
+        public void Reset() => Resets++;
+
+        public void Dispose()
+        {
+        }
+    }
+
     private sealed class FakeReconnector : IHandsFreeReconnector
     {
         private int _calls;
@@ -260,10 +370,14 @@ public sealed class AutoStereoControllerTests
         public bool Forgotten { get; private set; }
         public bool HasMissingMicrophones => _missing;
 
+        /// <summary>Runs inside the reconnect, on its background thread.</summary>
+        public Action? OnReconnect { get; set; }
+
         public HandsFreeReconnectResult Reconnect()
         {
             Interlocked.Increment(ref _calls);
             Gate?.Wait(TimeSpan.FromSeconds(10));
+            OnReconnect?.Invoke();
             if (Throw)
                 throw new InvalidOperationException("Windows Audio failed.");
 
