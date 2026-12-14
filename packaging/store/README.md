@@ -15,7 +15,8 @@ notices the package (`App/PackageIdentity.cs`) and differs in these places only:
 - The help says that Windows deletes the settings and the log on uninstall, instead of naming
   the folders to delete by hand (`gui.help.details.storeBody`).
 
-Everything else works as in the portable exe. Bring back stereo and Always stereo start the
+Everything else works as in the portable exe. Restore stereo and automatic restore reconnect the
+headphones' hands-free link without elevation. Always stereo and Restart headphone audio start the
 packaged exe as the elevated worker through the usual UAC prompt; no `allowElevation`
 capability is needed. The Always stereo backup goes to the real
 `%ProgramData%\BluetoothHandsFreeToggle\backup.json`, shared with the portable exe and the
@@ -55,6 +56,13 @@ languages, en-us first. Latin American Spanish is `es-mx` in the Store, which ha
    - `listingData-texts.csv`, the same listing without the image paths.
 3. In Partner Center, open the app and start a new submission:
    - **Packages**: remove the previous upload and add the `.msixupload`.
+   - **Properties** (once, in the 3.1 submission): the privacy policy URL still points to the
+     `prepare-for-msstore` branch from the first submission. Set it to
+     `https://github.com/Avazbek22/StereoKeeper/blob/master/PRIVACY.md`. Once that submission is
+     certified, the `prepare-for-msstore` branch is no longer needed and can be deleted.
+   - **Submission options** (once, in the 3.1 submission): replace the `runFullTrust`
+     justification and the notes for certification with the texts under *First submission only*
+     below; 3.1 added the restore without elevation.
    - **Store listings**: *Import* `listingData-texts.csv`. Partner Center often fails on the whole
      `listing` folder and on the image paths of `listing\listingData.csv` imported alone; the
      texts file has no image rows, so it never touches images that are already uploaded. Add the
@@ -78,11 +86,11 @@ Import-Certificate -FilePath .\artifacts\stereokeeper-test.cer -CertStoreLocatio
 
 # Every build:
 .\scripts\Publish-Store.ps1 -SkipRepositoryChecks -TestCertificateThumbprint $cert.Thumbprint
-Add-AppxPackage .\artifacts\store\v3.0\local-test\StereoKeeper_3.0.0.0_x64_arm64.msixbundle
+Add-AppxPackage .\artifacts\store\v3.1\local-test\StereoKeeper_3.1.0.0_x64_arm64.msixbundle
 ```
 
-Check the app from the Start menu: the tray icon, Bring back stereo, Always stereo on and off,
-and Start with Windows (Task Manager → Startup apps lists StereoKeeper). Remove it afterwards with
+Check the app from the Start menu: the tray icon, Restore stereo (no UAC prompt), automatic
+restore after a call, Always stereo on and off, and Start with Windows (Task Manager → Startup apps lists StereoKeeper). Remove it afterwards with
 `Get-AppxPackage *StereoKeeper* | Remove-AppxPackage`.
 
 Run the Windows App Certification Kit, the same checks the Store runs first, from an elevated
@@ -115,7 +123,10 @@ console:
    > StereoKeeper is a Win32 desktop app (.NET, Avalonia). It needs full trust to show its
    > notification-area icon, read the state of the Windows Bluetooth hands-free services through
    > the Service Control Manager, list the apps that record from the headset microphone through
-   > Core Audio, and start its own exe as an elevated worker through the standard UAC prompt.
+   > Core Audio, reconnect the headset's hands-free link through the standard one-shot properties
+   > of the Bluetooth audio driver (KSPROPERTY_ONESHOT_DISCONNECT and
+   > KSPROPERTY_ONESHOT_RECONNECT), and start its own exe as an elevated worker through the
+   > standard UAC prompt.
 
 7. **Submission options → notes for certification**:
 
@@ -124,15 +135,22 @@ console:
    > games and music sound mono and muffled. Testing needs a Bluetooth Classic headset; without
    > one the panel says that no headphones are connected.
    >
-   > The app runs as a standard user. Only when the user clicks "Bring back stereo" or flips the
-   > "Always stereo" switch does it start its own packaged exe as an elevated worker through the
+   > The app runs as a standard user. "Restore stereo", and "Restore stereo automatically" while
+   > that switch is on, ask the headset's Bluetooth audio driver to disconnect and reconnect the
+   > hands-free (HFP) link through its standard one-shot properties (KSPROPERTY_ONESHOT_DISCONNECT
+   > and KSPROPERTY_ONESHOT_RECONNECT); this runs without elevation and changes no settings. The
+   > automatic restore acts only after no app has used the headset microphone for 4 seconds, and
+   > pauses itself after repeated failures. Only when the user flips the "Always stereo" switch, or
+   > clicks "Restart headphone audio" (offered when the driver does not support the reconnect or a
+   > service is stuck), does the app start its own packaged exe as an elevated worker through the
    > standard UAC prompt (ShellExecute "runas"; no allowElevation capability). The worker runs
    > that one operation on two Windows services, BTAGService and BthHFSrv, through the Service
    > Control Manager API, reports progress over a named pipe limited to the current user and
    > Administrators, and exits. No driver or service is installed.
    >
-   > User consent and restore (policy 10.2.8): "Bring back stereo" only restarts a service that
-   > is already running and changes no settings. "Always stereo" first saves the original
+   > User consent and restore (policy 10.2.8): "Restore stereo" and the automatic restore change no
+   > settings, and "Restart headphone audio" only restarts a service that is already running.
+   > "Always stereo" first saves the original
    > service state to %ProgramData%\BluetoothHandsFreeToggle\backup.json, then disables the
    > hands-free services; turning the switch off restores exactly that state. The panel shows
    > which state the user is in, and the built-in help explains how to undo everything. If an
@@ -143,4 +161,5 @@ console:
    > stereo" off before uninstalling; reinstalling the app and turning it off restores the saved
    > state at any time.
    >
-   > The app makes no network connections and collects no data.
+   > The app never opens the microphone: it only reads which apps record from it, as the
+   > microphone icon in the taskbar does. It makes no network connections and collects no data.
