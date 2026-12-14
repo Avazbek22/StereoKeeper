@@ -46,6 +46,12 @@ public sealed class StatusMonitor : IDisposable
     /// <summary>A check that takes longer is reported as unavailable; it is not started twice.</summary>
     public TimeSpan CheckTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// Asked before every wait: true makes the hidden-panel checks as frequent as the visible ones
+    /// (the auto mode is waiting to bring back stereo). Called on a background thread.
+    /// </summary>
+    public Func<bool>? WantsFrequentChecks { get; set; }
+
     /// <summary>Picks the check interval; safe to set from any thread.</summary>
     public bool PanelVisible
     {
@@ -102,7 +108,7 @@ public sealed class StatusMonitor : IDisposable
 
             Publish(status);
 
-            var interval = _panelVisible ? VisibleInterval : HiddenInterval;
+            var interval = _panelVisible || WantsFrequentChecks?.Invoke() == true ? VisibleInterval : HiddenInterval;
             await WaitAsync(wake, interval, cancellationToken).ConfigureAwait(false);
         }
     }

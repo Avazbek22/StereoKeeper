@@ -5,10 +5,12 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using StereoKeeper.App;
 using StereoKeeper.Core;
+using StereoKeeper.Gui.Model;
 using StereoKeeper.Gui.Services;
 using StereoKeeper.Gui.Tray;
 using StereoKeeper.Gui.ViewModels;
 using StereoKeeper.Localization;
+using StereoKeeper.Windows;
 
 namespace StereoKeeper.Gui;
 
@@ -29,6 +31,7 @@ public sealed class TrayController : IShell, IDisposable
     private readonly FlyoutWindow _window;
     private readonly NotifyIcon _icon;
     private readonly StatusMonitor _monitor;
+    private readonly AutoStereoController _autoStereo;
     private readonly DispatcherTimer _ticker;
     private bool _disposed;
 
@@ -45,7 +48,17 @@ public sealed class TrayController : IShell, IDisposable
         var autostart = CreateAutostart(executablePath);
 
         _viewModel = new FlyoutViewModel(runner, autostart, new FileGuiSettingsStore(), this, new EngineDiagnosticsSource(engine));
-        _monitor = new StatusMonitor(new EngineStatusSource(engine), _viewModel.ApplyStatus);
+        _autoStereo = new AutoStereoController(
+            new HandsFreeReconnector(new WindowsHandsFreeLinks()),
+            () => _viewModel.IsBusy)
+        {
+            Enabled = new FileGuiSettingsStore().Load().AutoStereo
+        };
+        _monitor = new StatusMonitor(new EngineStatusSource(engine), OnStatus)
+        {
+            WantsFrequentChecks = () => _autoStereo.WantsFrequentChecks
+        };
+        _autoStereo.RestoreFinished += (_, _) => _monitor.RefreshNow();
         _window = new FlyoutWindow { DataContext = _viewModel };
         _window.PanelHidden += (_, _) =>
         {
@@ -77,6 +90,20 @@ public sealed class TrayController : IShell, IDisposable
         _viewModel.StatusRefreshRequested += (_, _) => _monitor.RefreshNow();
 
         UpdateIcon(_viewModel.TrayState);
+    }
+
+    private void OnStatus(LiveStatus status)
+    {
+        _viewModel.ApplyStatus(status);
+
+        try
+        {
+            _autoStereo.OnStatus(status);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            CrashLog.Write("Auto stereo: handling a status update failed", exception);
+        }
     }
 
     public void Start(bool showPanel, SingleInstance? instance)
