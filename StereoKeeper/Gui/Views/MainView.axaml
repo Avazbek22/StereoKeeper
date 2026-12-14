@@ -5,7 +5,7 @@
              x:Class="StereoKeeper.Gui.Views.MainView"
              x:DataType="vm:FlyoutViewModel">
 
-    <Grid RowDefinitions="*,Auto" Margin="16">
+    <Grid RowDefinitions="*,Auto" Margin="16,16,16,8">
         <ScrollViewer Grid.Row="0" Margin="0,0,-14,0" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="12" Margin="0,0,14,0">
@@ -255,14 +255,15 @@
         </ScrollViewer>
 
         <!-- Footer -->
-        <Border Grid.Row="1" Margin="0,12,0,0" Padding="0,8,0,0" BorderThickness="0,1,0,0"
+        <Border Grid.Row="1" Margin="0,8,0,0" Padding="0,6,0,0" BorderThickness="0,1,0,0"
                 BorderBrush="{StaticResource DividerBrush}">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
                 <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12"
                            Foreground="{StaticResource MutedBrush}" Text="{Binding L.Version}" />
-                <Button Grid.Column="2" Name="HelpButton" Theme="{StaticResource GhostButton}"
+                <Button Grid.Column="2" Name="HelpButton" Theme="{StaticResource GhostButton}" MinHeight="28" Padding="8,0"
                         Content="{Binding L.Help}" Command="{Binding ShowHelpCommand}" />
-                <Button Grid.Column="3" Theme="{StaticResource GhostButton}" Command="{Binding OpenSupportCommand}">
+                <Button Grid.Column="3" Theme="{StaticResource GhostButton}" MinHeight="28" Padding="8,0"
+                        Command="{Binding OpenSupportCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <c:StrokeIcon Data="{x:Static c:Icons.Heart}" Size="14" Foreground="{StaticResource AccentTextBrush}"
                                       VerticalAlignment="Center" />
