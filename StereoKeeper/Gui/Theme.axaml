@@ -315,4 +315,51 @@
     <Style Selector="ScrollBar">
         <Setter Property="AllowAutoHide" Value="True" />
     </Style>
+
+    <!-- A thin rounded bar without arrows or track, like modern Windows apps; wider under the pointer. -->
+    <Style Selector="ScrollBar:vertical">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="MinWidth" Value="12" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent">
+                <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True"
+                       Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                       Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}">
+                    <Thumb Name="thumb" Background="{StaticResource SubBrush}" Opacity="0.3">
+                        <Thumb.Template>
+                            <ControlTemplate>
+                                <Border Name="bar" Width="4" Margin="0,2" HorizontalAlignment="Center"
+                                        CornerRadius="3" Background="{TemplateBinding Background}">
+                                    <Border.Transitions>
+                                        <Transitions>
+                                            <DoubleTransition Property="Width" Duration="0:0:0.12" />
+                                        </Transitions>
+                                    </Border.Transitions>
+                                </Border>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                        <Thumb.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+                            </Transitions>
+                        </Thumb.Transitions>
+                    </Thumb>
+                </Track>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+
+    <Style Selector="ScrollBar:vertical:pointerover /template/ Thumb#thumb">
+        <Setter Property="Opacity" Value="0.55" />
+    </Style>
+
+    <Style Selector="ScrollBar:vertical:pointerover /template/ Thumb#thumb /template/ Border#bar">
+        <Setter Property="Width" Value="6" />
+    </Style>
+
+    <Style Selector="ScrollBar:vertical /template/ Thumb#thumb:pressed">
+        <Setter Property="Opacity" Value="0.7" />
+    </Style>
 </Styles>
