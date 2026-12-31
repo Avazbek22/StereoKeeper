@@ -68,6 +68,7 @@ public sealed class FlyoutViewModel : ObservableObject
     private readonly IShell _shell;
     private readonly IDiagnosticsSource? _diagnostics;
     private readonly IAutoStereo? _auto;
+    private readonly IGlobalHotkey? _hotkey;
     private readonly GuiSettings _settings;
     private readonly SynchronizationContext? _ui;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -100,6 +101,9 @@ public sealed class FlyoutViewModel : ObservableObject
     private Func<Task>? _primaryAction;
     private bool _autostartEnabled;
     private IReadOnlyList<LanguageOption> _languages = [];
+    private HotkeyBinding? _hotkeyBinding;
+    private bool _isRecordingHotkey;
+    private bool _hotkeyUnavailable;
 
     public FlyoutViewModel(
         IOperationRunner runner,
@@ -107,7 +111,8 @@ public sealed class FlyoutViewModel : ObservableObject
         IGuiSettingsStore settingsStore,
         IShell shell,
         IDiagnosticsSource? diagnostics = null,
-        IAutoStereo? autoStereo = null)
+        IAutoStereo? autoStereo = null,
+        IGlobalHotkey? hotkey = null)
     {
         _runner = runner;
         _autostart = autostart;
@@ -115,6 +120,7 @@ public sealed class FlyoutViewModel : ObservableObject
         _shell = shell;
         _diagnostics = diagnostics;
         _auto = autoStereo;
+        _hotkey = hotkey;
         _settings = settingsStore.Load();
         _ui = SynchronizationContext.Current;
         _autostartEnabled = autostart.IsEnabled;
@@ -147,6 +153,19 @@ public sealed class FlyoutViewModel : ObservableObject
             if (parameter is LanguageOption option)
                 SetLanguage(option.Language);
         });
+        BeginHotkeyCaptureCommand = new RelayCommand(BeginHotkeyCapture, () => _hotkey is not null);
+        ClearHotkeyCommand = new RelayCommand(ClearHotkey, () => CanClearHotkey);
+
+        if (_hotkey is not null)
+        {
+            if (HotkeyBinding.TryParse(_settings.RestoreHotkey, out var savedHotkey))
+            {
+                _hotkeyBinding = savedHotkey;
+                _hotkeyUnavailable = !_hotkey.TryRegister(savedHotkey);
+            }
+
+            _hotkey.Pressed += (_, _) => OnHotkeyPressed();
+        }
 
         if (_auto is not null)
         {
@@ -189,6 +208,8 @@ public sealed class FlyoutViewModel : ObservableObject
     public RelayCommand CopyDiagnosticsCommand { get; }
     public RelayCommand QuitCommand { get; }
     public RelayCommand SelectLanguageCommand { get; }
+    public RelayCommand BeginHotkeyCaptureCommand { get; }
+    public RelayCommand ClearHotkeyCommand { get; }
 
     public UiText L
     {
@@ -222,6 +243,8 @@ public sealed class FlyoutViewModel : ObservableObject
         {
             if (SetProperty(ref _page, value))
             {
+                if (value != FlyoutPage.Settings)
+                    CancelHotkeyCapture();
                 ResetDiagnosticsCopied();
                 OnPropertyChanged(nameof(IsMainPage));
                 OnPropertyChanged(nameof(IsSettingsPage));
@@ -398,6 +421,22 @@ public sealed class FlyoutViewModel : ObservableObject
 
     public IReadOnlyList<LanguageOption> Languages => _languages;
 
+    public bool HasHotkeySetting => _hotkey is not null;
+
+    public bool IsRecordingHotkey => _isRecordingHotkey;
+
+    public bool CanClearHotkey => _hotkey is not null && _hotkeyBinding is not null && !_isRecordingHotkey;
+
+    public string HotkeyDisplayText => _isRecordingHotkey
+        ? L.HotkeyRecording
+        : _hotkeyBinding is { } binding
+            ? binding.Format()
+            : L.HotkeyNone;
+
+    public string HotkeyCaption => _hotkeyUnavailable ? L.HotkeyUnavailable : L.HotkeyDescription;
+
+    public IBrush HotkeyCaptionBrush => Palette.Foreground(_hotkeyUnavailable ? Tone.Amber : Tone.Muted);
+
     private static List<LanguageOption> BuildLanguages() => AppLanguageCatalog.All
         .Select(definition => new LanguageOption(
             definition.Language,
@@ -434,6 +473,7 @@ public sealed class FlyoutViewModel : ObservableObject
     /// <summary>The panel was hidden: a finished result has been seen, show live status next time.</summary>
     public void OnHidden()
     {
+        CancelHotkeyCapture();
         _autostartEnabled = _autostart.IsEnabled;
 
         if (Mode == FlyoutMode.Done)
@@ -467,8 +507,83 @@ public sealed class FlyoutViewModel : ObservableObject
         OnPropertyChanged(nameof(Languages));
         OnPropertyChanged(nameof(CopyReportText));
         OnPropertyChanged(nameof(DiagnosticsText));
+        NotifyHotkeyChanged();
         Refresh();
         LanguageChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Applies a newly captured global shortcut and persists it if Windows accepts it.</summary>
+    public bool ApplyHotkey(HotkeyBinding binding)
+    {
+        if (_hotkey is null || !binding.IsValid)
+            return false;
+
+        _isRecordingHotkey = false;
+        if (_hotkey.TryRegister(binding))
+        {
+            _hotkeyBinding = binding;
+            _hotkeyUnavailable = false;
+            _settings.RestoreHotkey = binding.Format();
+            _settingsStore.Save(_settings);
+            NotifyHotkeyChanged();
+            return true;
+        }
+
+        // Windows rejected the new shortcut (another app owns it); keep the previous one active.
+        _hotkeyUnavailable = true;
+        if (_hotkeyBinding is { } previous)
+            _ = _hotkey.TryRegister(previous);
+        NotifyHotkeyChanged();
+        return false;
+    }
+
+    public void CancelHotkeyCapture()
+    {
+        if (!_isRecordingHotkey)
+            return;
+
+        _isRecordingHotkey = false;
+        NotifyHotkeyChanged();
+    }
+
+    private void BeginHotkeyCapture()
+    {
+        if (_hotkey is null)
+            return;
+
+        _isRecordingHotkey = true;
+        _hotkeyUnavailable = false;
+        NotifyHotkeyChanged();
+    }
+
+    private void ClearHotkey()
+    {
+        if (_hotkey is null)
+            return;
+
+        _isRecordingHotkey = false;
+        _hotkeyUnavailable = false;
+        _hotkeyBinding = null;
+        _ = _hotkey.TryRegister(null);
+        _settings.RestoreHotkey = null;
+        _settingsStore.Save(_settings);
+        NotifyHotkeyChanged();
+    }
+
+    private void OnHotkeyPressed()
+    {
+        if (SoftResetCommand.CanExecute(null))
+            SoftResetCommand.Execute(null);
+    }
+
+    private void NotifyHotkeyChanged()
+    {
+        ClearHotkeyCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsRecordingHotkey));
+        OnPropertyChanged(nameof(CanClearHotkey));
+        OnPropertyChanged(nameof(HotkeyDisplayText));
+        OnPropertyChanged(nameof(HotkeyCaption));
+        OnPropertyChanged(nameof(HotkeyCaptionBrush));
     }
 
     /// <summary>The "Restore stereo" button: without administrator rights when the headphones allow it.</summary>

@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
+using StereoKeeper.Gui.Model;
 using StereoKeeper.Gui.ViewModels;
 
 namespace StereoKeeper.Gui;
@@ -108,6 +109,20 @@ public sealed partial class FlyoutWindow : Window
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (_viewModel is { IsRecordingHotkey: true })
+        {
+            e.Handled = true;
+            if (e.Key == Key.Escape)
+            {
+                _viewModel.CancelHotkeyCapture();
+                return;
+            }
+
+            if (HotkeyBinding.FromKeyInput(e.Key, e.KeyModifiers) is { } binding)
+                _viewModel.ApplyHotkey(binding);
+            return;
+        }
+
         base.OnKeyDown(e);
         if (e.Key != Key.Escape || e.Handled)
             return;

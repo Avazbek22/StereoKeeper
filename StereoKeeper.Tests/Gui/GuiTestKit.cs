@@ -152,7 +152,8 @@ internal sealed class MemorySettingsStore : IGuiSettingsStore
         NotifyCallMode = settings.NotifyCallMode,
         NotifyMicrophone = settings.NotifyMicrophone,
         NotifyStereoRestored = settings.NotifyStereoRestored,
-        AutoStereo = settings.AutoStereo
+        AutoStereo = settings.AutoStereo,
+        RestoreHotkey = settings.RestoreHotkey
     };
 }
 
@@ -246,13 +247,49 @@ internal sealed class PanelHarness
     /// <summary>When set, the panel shows the automatic restore (the switch, its states, the quick button).</summary>
     public FakeAutoStereo? Auto { get; init; }
 
+    /// <summary>When set, Settings shows the optional global shortcut row.</summary>
+    public FakeGlobalHotkey? Hotkey { get; init; }
+
     public FlyoutViewModel Create(LiveStatus? status = null)
     {
-        var viewModel = new FlyoutViewModel(Runner, Autostart, Settings, Shell, Diagnostics, Auto);
+        var viewModel = new FlyoutViewModel(Runner, Autostart, Settings, Shell, Diagnostics, Auto, Hotkey);
         if (status is not null)
             viewModel.ApplyStatus(status);
         return viewModel;
     }
+}
+
+internal sealed class FakeGlobalHotkey : IGlobalHotkey
+{
+    public HotkeyBinding? Registered { get; private set; }
+
+    public List<HotkeyBinding?> Registrations { get; } = [];
+
+    /// <summary>Simulates Windows rejecting registration because another app owns the shortcut.</summary>
+    public bool RejectNext { get; set; }
+
+    public event EventHandler? Pressed;
+
+    public bool TryRegister(HotkeyBinding? binding)
+    {
+        Registrations.Add(binding);
+        if (binding is null)
+        {
+            Registered = null;
+            return true;
+        }
+
+        if (RejectNext)
+        {
+            RejectNext = false;
+            return false;
+        }
+
+        Registered = binding;
+        return true;
+    }
+
+    public void Press() => Pressed?.Invoke(this, EventArgs.Empty);
 }
 
 internal sealed class FakeAutoStereo : IAutoStereo

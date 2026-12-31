@@ -71,6 +71,12 @@ public sealed class UiText
     public string AutostartDescription { get; } = Text.Get("gui.settings.autostartDesc");
     public string Language { get; } = Text.Get("gui.settings.language");
     public string LanguageDescription { get; } = Text.Format("gui.settings.languageDesc", AppLanguageCatalog.All.Count);
+    public string Hotkey { get; } = Text.Get("gui.settings.hotkey");
+    public string HotkeyDescription { get; } = Text.Get("gui.settings.hotkeyDesc");
+    public string HotkeyNone { get; } = Text.Get("gui.settings.hotkeyNone");
+    public string HotkeyRecording { get; } = Text.Get("gui.settings.hotkeyRecording");
+    public string HotkeyUnavailable { get; } = Text.Get("gui.settings.hotkeyUnavailable");
+    public string HotkeyClear { get; } = Text.Get("gui.settings.hotkeyClear");
     public string Notifications { get; } = Text.Get("gui.settings.notifications");
     public string NotifyCall { get; } = Text.Get("gui.settings.notifyCall");
     public string NotifyMic { get; } = Text.Get("gui.settings.notifyMic");

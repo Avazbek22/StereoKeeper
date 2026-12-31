@@ -69,6 +69,30 @@
                                     </Button.Flyout>
                                 </Button>
                             </Grid>
+                            <Border Classes="divider" IsVisible="{Binding HasHotkeySetting}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12" IsVisible="{Binding HasHotkeySetting}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Classes="label" Text="{Binding L.Hotkey}" />
+                                    <TextBlock Name="HotkeyCaption" Classes="caption" Text="{Binding HotkeyCaption}"
+                                               Foreground="{Binding HotkeyCaptionBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Name="HotkeyButton" Theme="{StaticResource PillButton}"
+                                            Height="32" CornerRadius="8" Padding="12,0" FontSize="13"
+                                            Command="{Binding BeginHotkeyCaptureCommand}"
+                                            Content="{Binding HotkeyDisplayText}"
+                                            AutomationProperties.Name="{Binding L.Hotkey}" />
+                                    <Button Name="ClearHotkeyButton" Theme="{StaticResource IconButton}"
+                                            Width="32" Height="32"
+                                            IsVisible="{Binding CanClearHotkey}"
+                                            Command="{Binding ClearHotkeyCommand}"
+                                            ToolTip.Tip="{Binding L.HotkeyClear}"
+                                            AutomationProperties.Name="{Binding L.HotkeyClear}">
+                                        <c:StrokeIcon Data="{x:Static c:Icons.Close}" Size="14"
+                                                      Foreground="{StaticResource MutedBrush}" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>

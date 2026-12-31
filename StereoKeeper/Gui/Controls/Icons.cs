@@ -58,5 +58,7 @@ public static class Icons
     public static Geometry Globe { get; } = Parse(
         "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0z M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20 M2 12h20");
 
+    public static Geometry Close { get; } = Parse("M18 6 6 18 M6 6l12 12");
+
     private static StreamGeometry Parse(string data) => StreamGeometry.Parse(data);
 }
