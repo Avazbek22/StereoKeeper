@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Avalonia;
+using StereoKeeper.Gui.Model;
+using StereoKeeper.Gui.Services;
 
 namespace StereoKeeper.Gui.Tray;
 
@@ -14,9 +16,10 @@ public sealed record TrayMenuItem(int Id, string Text, bool Enabled = true, bool
 /// can be anchored to the exact icon position and notifications can be shown. A hidden top-level
 /// window receives the icon's messages and re-adds the icon when Explorer restarts.
 /// </summary>
-public sealed unsafe class NotifyIcon : IDisposable
+public sealed unsafe class NotifyIcon : IGlobalHotkey, IDisposable
 {
     private const uint IconId = 1;
+    private const int HotkeyId = 1;
     private const uint CallbackMessage = 0x8000 + 1; // WM_APP + 1
 
     private const uint WmNull = 0x0000;
@@ -24,6 +27,7 @@ public sealed unsafe class NotifyIcon : IDisposable
     private const uint WmSettingChange = 0x001A;
     private const uint WmContextMenu = 0x007B;
     private const uint WmTimer = 0x0113;
+    private const uint WmHotkey = 0x0312;
     private const uint MsgfltAllow = 1;
     private const nuint RetryTimerId = 1;
     private const uint RetryIntervalMs = 3000;
@@ -63,6 +67,7 @@ public sealed unsafe class NotifyIcon : IDisposable
     private string _tooltip = "";
     private bool _added;
     private bool _retrying;
+    private bool _hotkeyRegistered;
     private bool _disposed;
 
     public NotifyIcon()
@@ -111,6 +116,30 @@ public sealed unsafe class NotifyIcon : IDisposable
 
     /// <summary>The taskbar theme or the display scale changed, or Explorer restarted: redraw the icon.</summary>
     public event EventHandler? ThemeChanged;
+
+    /// <summary>Raised when the registered global shortcut is pressed.</summary>
+    public event EventHandler? Pressed;
+
+    public bool TryRegister(HotkeyBinding? binding)
+    {
+        if (_disposed)
+            return false;
+
+        if (_hotkeyRegistered)
+        {
+            _ = UnregisterHotKey(_hwnd, HotkeyId);
+            _hotkeyRegistered = false;
+        }
+
+        if (binding is not { } shortcut)
+            return true;
+
+        if (!shortcut.IsValid)
+            return false;
+
+        _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, shortcut.NativeModifiers, shortcut.VirtualKey);
+        return _hotkeyRegistered;
+    }
 
     /// <summary>Sets the icon (PNG data at the small-icon size) and the tooltip, adding the icon on first use.</summary>
     public void Update(byte[] png, int size, string tooltip)
@@ -224,6 +253,12 @@ public sealed unsafe class NotifyIcon : IDisposable
 
         _disposed = true;
         StopRetry();
+        if (_hotkeyRegistered)
+        {
+            _ = UnregisterHotKey(_hwnd, HotkeyId);
+            _hotkeyRegistered = false;
+        }
+
         if (_added)
         {
             var data = CreateData(0);
@@ -372,6 +407,12 @@ public sealed unsafe class NotifyIcon : IDisposable
                 StopRetry();
             else
                 Apply(NimAdd);
+            return IntPtr.Zero;
+        }
+
+        if (message == WmHotkey && wParam == (IntPtr)HotkeyId)
+        {
+            Pressed?.Invoke(this, EventArgs.Empty);
             return IntPtr.Zero;
         }
 
@@ -591,4 +632,14 @@ public sealed unsafe class NotifyIcon : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint message, uint action, IntPtr changeFilterStruct);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint virtualKey);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 }

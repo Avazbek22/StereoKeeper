@@ -59,6 +59,9 @@ public sealed class GuiSettings
 
     /// <summary>Tell the user each time stereo came back automatically. Off by default: they hear it.</summary>
     public bool NotifyStereoRestored { get; set; }
+
+    /// <summary>Optional global keyboard shortcut to trigger "Restore stereo" (for example, "Ctrl+Alt+S").</summary>
+    public string? RestoreHotkey { get; set; }
 }
 
 public interface IGuiSettingsStore

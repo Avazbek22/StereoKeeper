@@ -48,6 +48,8 @@ public sealed class TrayController : IShell, IDisposable
 
         var autostart = CreateAutostart(executablePath);
 
+        _icon = new NotifyIcon();
+
         // The controller asks the panel whether it is busy, and the panel shows the controller.
         FlyoutViewModel? panel = null;
         _microphoneActivity = new WindowsMicrophoneActivity();
@@ -56,7 +58,7 @@ public sealed class TrayController : IShell, IDisposable
             _microphoneActivity,
             () => panel?.IsBusy == true);
         _viewModel = panel = new FlyoutViewModel(
-            runner, autostart, new FileGuiSettingsStore(), this, new EngineDiagnosticsSource(engine), _autoStereo);
+            runner, autostart, new FileGuiSettingsStore(), this, new EngineDiagnosticsSource(engine), _autoStereo, _icon);
         _monitor = new StatusMonitor(new EngineStatusSource(engine), OnStatus)
         {
             WantsFrequentChecks = () => _autoStereo.WantsFrequentChecks
@@ -72,7 +74,6 @@ public sealed class TrayController : IShell, IDisposable
             _viewModel.OnHidden();
         };
 
-        _icon = new NotifyIcon();
         _icon.Activated += (_, anchor) => TogglePanel(anchor);
         _icon.ContextMenuRequested += (_, point) => ShowMenu(point);
         _icon.BalloonClicked += (_, _) => ShowPanel();
