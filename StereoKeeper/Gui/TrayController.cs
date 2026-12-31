@@ -19,12 +19,13 @@ public sealed class TrayController : IShell, IDisposable
 {
     private static readonly TimeSpan ReopenGuard = TimeSpan.FromMilliseconds(350);
 
-    private const int MenuOpen = 1;
-    private const int MenuFix = 2;
-    private const int MenuHard = 3;
-    private const int MenuSettings = 4;
-    private const int MenuHelp = 5;
-    private const int MenuExit = 6;
+    internal const int MenuOpen = 1;
+    internal const int MenuFix = 2;
+    internal const int MenuAuto = 3;
+    internal const int MenuHard = 4;
+    internal const int MenuSettings = 5;
+    internal const int MenuHelp = 6;
+    internal const int MenuExit = 7;
 
     private readonly IClassicDesktopStyleApplicationLifetime _lifetime;
     private readonly FlyoutViewModel _viewModel;
@@ -153,23 +154,40 @@ public sealed class TrayController : IShell, IDisposable
         _monitor.RefreshNow();
     }
 
-    private void ShowMenu(PixelPoint point)
+    internal static List<TrayMenuItem> BuildMenuItems(FlyoutViewModel viewModel)
     {
-        var busy = _viewModel.IsBusy;
         var items = new List<TrayMenuItem>
         {
             new(MenuOpen, Text.Get("gui.tray.open"), IsDefault: true),
             TrayMenuItem.Separator,
-            new(MenuFix, Text.Get("gui.action.fix"), Enabled: _viewModel.SoftResetCommand.CanExecute(null)),
-            new(MenuHard, Text.Get("gui.hardCard.title"),
-                Enabled: !busy && _viewModel.HardSwitchEnabled,
-                Checked: _viewModel.Status.HardModeActive),
-            TrayMenuItem.Separator,
-            new(MenuSettings, Text.Get("gui.settings")),
-            new(MenuHelp, Text.Get("gui.help")),
-            TrayMenuItem.Separator,
-            new(MenuExit, Text.Get("gui.tray.exit"))
+            new(MenuFix, Text.Get("gui.action.fix"), Enabled: viewModel.SoftResetCommand.CanExecute(null))
         };
+
+        if (viewModel.HasAutoSwitch)
+        {
+            items.Add(new TrayMenuItem(
+                MenuAuto,
+                Text.Get("gui.autoCard.title"),
+                Enabled: viewModel.ToggleAutoCommand.CanExecute(null),
+                Checked: viewModel.AutoSwitchOn));
+        }
+
+        items.Add(new TrayMenuItem(
+            MenuHard,
+            Text.Get("gui.hardCard.title"),
+            Enabled: !viewModel.IsBusy && viewModel.HardSwitchEnabled,
+            Checked: viewModel.Status.HardModeActive));
+        items.Add(TrayMenuItem.Separator);
+        items.Add(new TrayMenuItem(MenuSettings, Text.Get("gui.settings")));
+        items.Add(new TrayMenuItem(MenuHelp, Text.Get("gui.help")));
+        items.Add(TrayMenuItem.Separator);
+        items.Add(new TrayMenuItem(MenuExit, Text.Get("gui.tray.exit")));
+        return items;
+    }
+
+    private void ShowMenu(PixelPoint point)
+    {
+        var items = BuildMenuItems(_viewModel);
 
         switch (_icon.ShowMenu(items, point))
         {
@@ -179,6 +197,9 @@ public sealed class TrayController : IShell, IDisposable
             case MenuFix:
                 ShowPanel();
                 _viewModel.SoftResetCommand.Execute(null);
+                break;
+            case MenuAuto:
+                _viewModel.ToggleAutoCommand.Execute(null);
                 break;
             case MenuHard:
                 ShowPanel();
